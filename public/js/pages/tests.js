@@ -93,7 +93,7 @@ function vdRowsFor(vt, versionId, projectId) {
   const statusesAttr = [...new Set(units.map(u => unitKey(u.status)))].join(' ');
   const started = units.some(u => unitKey(u.status) !== 'NOT_STARTED');
   const parent = `
-      <tr class="vd-top vd-parent" data-vt="${vt.id}" data-unit-statuses="${statusesAttr}">
+      <tr class="vd-top vd-parent" data-vt="${vt.id}" data-unit-statuses="${statusesAttr}" data-rollup-status="${esc(vt.status || '')}">
         <td class="mono">
           <button class="vd-disclosure" onclick="toggleSetupRows('${vt.id}')" aria-label="Show setups" title="Show setups">${ICONS.chevR}</button>
           ${esc(vt.test?.testId || '—')}
@@ -233,6 +233,7 @@ async function renderVersionDetail(params = {}) {
       </div>
       <div class="page-body">
         ${statsHtml}
+        <div id="vd-filter-note" class="vd-filter-note hidden"></div>
         ${vTests.length === 0
           ? emptyState('No tests in this version', 'Add tests from the library or import verification files.', {
               action: { label: 'Add Test', onclick: `openAddTestToVersionModal('${versionId}','${projectId}')` },
@@ -312,7 +313,9 @@ function setupChildrenOf(vtId) {
 }
 function showSetupChildren(vtId, open) {
   setupChildrenOf(vtId).forEach(k => {
-    const match = !_vdFilter || k.dataset.status === _vdFilter;
+    // Under a 'PARTIAL' filter the parent matched on its mixed rollup, so show all
+    // of its setups (that mix is the point); other filters show only matching setups.
+    const match = !_vdFilter || _vdFilter === 'PARTIAL' || k.dataset.status === _vdFilter;
     k.style.display = (open && match) ? '' : 'none';
   });
 }
@@ -328,23 +331,35 @@ function toggleSetupRows(vtId) {
 // Clicking a KPI card filters the grouped verification tables below by unit
 // status. A standard verification matches its own status; a setup-tracked one
 // matches (and auto-expands, showing only the matching setups) when any of its
-// setups is in that status. 'ALL' (Total) clears; re-clicking the filter clears.
+// setups is in that status. 'PARTIAL' is special — it has no unit-level card and
+// arrives only from the dashboard's "Open in version view": it matches a
+// setup-tracked verification whose rolled-up status is PARTIAL (mixed setup
+// results) and reveals all of its setups. 'ALL' (Total) clears; re-clicking the
+// active filter clears.
 let _vdFilter = null;
+
+// Friendly labels for filters that light no KPI card (so the filter note reads well).
+const VD_FILTER_LABELS = { PARTIAL: 'partially passed' };
 
 function filterVersionTests(status) {
   _vdFilter = (status === 'ALL' || status === _vdFilter) ? null : status;
 
+  // Highlight the matching KPI card (Total when cleared). Track whether anything
+  // matched: PARTIAL has no card, so we surface a filter note instead.
+  let cardMatched = false;
   document.querySelectorAll('#vd-kpis .kpi-card').forEach(c => {
-    const s = c.dataset.status;
-    c.classList.toggle('selected', _vdFilter ? s === _vdFilter : s === 'ALL');
+    const on = _vdFilter ? c.dataset.status === _vdFilter : c.dataset.status === 'ALL';
+    if (on) cardMatched = true;
+    c.classList.toggle('selected', on);
   });
 
   const page = document.getElementById('page-version-detail');
   if (!page) return;
   page.querySelectorAll('tr.vd-top').forEach(top => {
     if (top.classList.contains('vd-parent')) {
-      const statuses = (top.dataset.unitStatuses || '').split(' ').filter(Boolean);
-      const show = !_vdFilter || statuses.includes(_vdFilter);
+      const show = !_vdFilter || (_vdFilter === 'PARTIAL'
+        ? top.dataset.rollupStatus === 'PARTIAL'
+        : (top.dataset.unitStatuses || '').split(' ').filter(Boolean).includes(_vdFilter));
       top.style.display = show ? '' : 'none';
       const open = show && !!_vdFilter;   // auto-expand to reveal the matching setups
       top.classList.toggle('expanded', open);
@@ -353,6 +368,19 @@ function filterVersionTests(status) {
       top.style.display = (!_vdFilter || top.dataset.status === _vdFilter) ? '' : 'none';
     }
   });
+
+  // A filter that lit no card (PARTIAL) would otherwise look like an unexplained
+  // subset — show a note naming it, with a one-click way back to the full list.
+  const note = document.getElementById('vd-filter-note');
+  if (note) {
+    if (_vdFilter && !cardMatched) {
+      note.innerHTML = `Showing <strong>${esc(VD_FILTER_LABELS[_vdFilter] || _vdFilter.toLowerCase())}</strong> verifications. <a href="#" onclick="filterVersionTests('ALL');return false">Clear filter</a>`;
+      note.classList.remove('hidden');
+    } else {
+      note.classList.add('hidden');
+      note.innerHTML = '';
+    }
+  }
   // Collapse tag groups left with no matching verification under the active
   // filter (check top-level rows — parents have no data-status of their own).
   page.querySelectorAll('.test-group').forEach(g => {

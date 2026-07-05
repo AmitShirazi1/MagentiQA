@@ -168,7 +168,11 @@ Progress** bar below them exactly. (There is no *Partial* card — a setup that
 resolves partially doesn't exist; each setup is individually passed/failed/etc.
 *Partial* lives on only as a setup-tracked verification's rolled-up row badge.)
 The cards are also **filters**: click one to show only the matching units, and
-click it again (or **Total**) to clear. The Execution Progress bar stacks the
+click it again (or **Total**) to clear. Following **Open in version view** from
+the dashboard's *Partial* filter (which has no card here) still works: it shows
+just the partially-passed verifications, each expanded to reveal its mixed
+setups, with a small note naming the filter and a link to clear it. The
+Execution Progress bar stacks the
 statuses into one segmented chart, with a small *“% complete · % passed · %
 failed”* label at its left edge (hover any segment for its count).
 
