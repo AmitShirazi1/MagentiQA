@@ -229,17 +229,20 @@ router.get('/version/:versionId', requireAuth, (req, res) => {
 
     let decorated = test ? { ...decorateTest(test), steps } : null;
 
-    // A setup-tracked verification's overall status summarises all its setups and
-    // is draft-aware (effectiveStatus): BLOCKED if any setup has a blocked mark,
-    // else IN_PROGRESS if any setup is being worked or only some are executed,
-    // else the signed rollup (PASSED when every setup passed, PARTIAL when all ran
-    // with mixed results, NOT_STARTED when none has been touched). `versionCoverage`
-    // exposes the signed passed/executed/total counts the badge shows.
-    let status = vt.status;
+    // Every verification's overall status is draft-aware (effectiveStatus), so an
+    // unsigned shared draft (a blocked or in-progress step mark) is reflected here
+    // and stays consistent with the dashboard KPIs and the version view. For a
+    // setup-tracked verification effectiveStatus summarises all its setups: BLOCKED
+    // if any setup has a blocked mark, else IN_PROGRESS if any setup is being worked
+    // or only some are executed, else the signed rollup (PASSED when every setup
+    // passed, PARTIAL when all ran with mixed results, NOT_STARTED when none has
+    // been touched). A standard verification keeps its draft override or stored
+    // status. `versionCoverage` exposes the signed passed/executed/total counts the
+    // badge shows.
+    let status = effectiveStatus(vt);
     let versionCoverage = null;
     if (decorated && decorated.type === 'SETUP_TRACKED') {
       const roll = setupRollup(decorated.setups, executions);
-      status = effectiveStatus(vt);
       versionCoverage = { covered: roll.passed, executed: roll.executed, total: roll.total };
     }
 
