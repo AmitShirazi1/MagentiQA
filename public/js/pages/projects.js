@@ -147,6 +147,7 @@ function openNewProjectModal() {
           <option value="US_SOFTWARE">US Software</option>
           <option value="EU_SOFTWARE">EU Software</option>
           <option value="IMAGE_VERSION">Image Version</option>
+          <option value="INTERNAL_TOOL">Internal Tool</option>
         </select>
       </div>
       <div class="field-group">
