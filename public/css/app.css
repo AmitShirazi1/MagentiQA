@@ -713,16 +713,16 @@ tbody td { padding: 11px 16px; vertical-align: middle; color: var(--text-primary
    data-rollup-status (setup-tracked parents) are covered; PARTIAL is a rollup-only
    status. */
 .vd-table tbody tr[data-status="PASSED"],
-.vd-table tbody tr[data-rollup-status="PASSED"]      { --row-accent: var(--pass);      --row-mix: var(--pass); }
+.vd-table tbody tr[data-rollup-status="PASSED"]      { --row-accent: var(--pass);      --row-dim: var(--pass-dim); }
 .vd-table tbody tr[data-status="FAILED"],
-.vd-table tbody tr[data-rollup-status="FAILED"]      { --row-accent: var(--fail);      --row-mix: var(--fail); }
+.vd-table tbody tr[data-rollup-status="FAILED"]      { --row-accent: var(--fail);      --row-dim: var(--fail-dim); }
 .vd-table tbody tr[data-status="BLOCKED"],
-.vd-table tbody tr[data-rollup-status="BLOCKED"]     { --row-accent: var(--blocked);   --row-mix: var(--blocked); }
+.vd-table tbody tr[data-rollup-status="BLOCKED"]     { --row-accent: var(--blocked);   --row-dim: var(--blocked-dim); }
 .vd-table tbody tr[data-status="IN_PROGRESS"],
-.vd-table tbody tr[data-rollup-status="IN_PROGRESS"] { --row-accent: var(--info);      --row-mix: var(--info); }
-.vd-table tbody tr[data-rollup-status="PARTIAL"]     { --row-accent: var(--warn);      --row-mix: var(--warn); }
+.vd-table tbody tr[data-rollup-status="IN_PROGRESS"] { --row-accent: var(--info);      --row-dim: var(--info-dim); }
+.vd-table tbody tr[data-rollup-status="PARTIAL"]     { --row-accent: var(--warn);      --row-dim: var(--warn-dim); }
 .vd-table tbody tr[data-status="NOT_APPLICABLE"],
-.vd-table tbody tr[data-rollup-status="NOT_APPLICABLE"] { --row-accent: var(--text-muted); --row-mix: var(--text-muted); }
+.vd-table tbody tr[data-rollup-status="NOT_APPLICABLE"] { --row-accent: var(--text-muted); --row-dim: var(--neutral-dim); }
 
 /* Now that row colour carries status meaning, the default zebra striping would
    make "Not Started" rows alternate light/dark and read as two different things.
@@ -733,24 +733,26 @@ tbody td { padding: 11px 16px; vertical-align: middle; color: var(--text-primary
 /* The tint is applied only to rows that actually carry a colored status - Not
    Started is deliberately absent from these :is() lists, so it stays plain. Top
    rows tint the <tr> (their cells are transparent, so the tint shows through);
-   setup sub-rows tint their cells, which already carry an elevated background, so
-   they stay visibly subordinate. The rail is drawn as an inset box-shadow on the
-   first cell (a tr border-left won't render under border-collapse); its
-   transparent fallback makes it a no-op on uncolored rows. */
+   setup sub-rows tint their cells. The fill is the status's `-dim` token - the
+   exact same clean colour the status badge and the collapsed category header use,
+   not a muddy mix of the darker base colour into white. Hover deepens it slightly
+   by folding in a little of the strong accent. The rail is drawn as an inset
+   box-shadow on the first cell (a tr border-left won't render under
+   border-collapse); its transparent fallback makes it a no-op on uncolored rows. */
 .vd-table tbody tr.vd-top:is([data-status="PASSED"],[data-status="FAILED"],[data-status="BLOCKED"],[data-status="IN_PROGRESS"],[data-status="NOT_APPLICABLE"],[data-rollup-status="PASSED"],[data-rollup-status="FAILED"],[data-rollup-status="BLOCKED"],[data-rollup-status="IN_PROGRESS"],[data-rollup-status="PARTIAL"],[data-rollup-status="NOT_APPLICABLE"]) {
-  background: color-mix(in srgb, var(--row-mix) 14%, var(--bg-surface));
+  background: var(--row-dim);
 }
 .vd-table tbody tr.vd-top:is([data-status="PASSED"],[data-status="FAILED"],[data-status="BLOCKED"],[data-status="IN_PROGRESS"],[data-status="NOT_APPLICABLE"],[data-rollup-status="PASSED"],[data-rollup-status="FAILED"],[data-rollup-status="BLOCKED"],[data-rollup-status="IN_PROGRESS"],[data-rollup-status="PARTIAL"],[data-rollup-status="NOT_APPLICABLE"]):hover {
-  background: color-mix(in srgb, var(--row-mix) 21%, var(--bg-surface));
+  background: color-mix(in srgb, var(--row-accent) 14%, var(--row-dim));
 }
 .vd-table tbody tr.vd-top > td:first-child {
   box-shadow: inset 3px 0 0 var(--row-accent, transparent);
 }
 .vd-table tbody tr.vd-setup-row:is([data-status="PASSED"],[data-status="FAILED"],[data-status="BLOCKED"],[data-status="IN_PROGRESS"],[data-status="NOT_APPLICABLE"]) > td {
-  background: color-mix(in srgb, var(--row-mix) 13%, var(--bg-elevated));
+  background: var(--row-dim);
 }
 .vd-table tbody tr.vd-setup-row:is([data-status="PASSED"],[data-status="FAILED"],[data-status="BLOCKED"],[data-status="IN_PROGRESS"],[data-status="NOT_APPLICABLE"]):hover > td {
-  background: color-mix(in srgb, var(--row-mix) 19%, var(--bg-elevated));
+  background: color-mix(in srgb, var(--row-accent) 14%, var(--row-dim));
 }
 .vd-table tbody tr.vd-setup-row > td.vd-setup-id {
   box-shadow: inset 3px 0 0 var(--row-accent, transparent);
