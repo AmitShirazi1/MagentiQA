@@ -2,17 +2,24 @@
 async function renderImport(params = {}) {
   const el = document.getElementById('page-import');
   el.innerHTML = skeletonPage();
-  const projects = await API.projects.list();
   let allVersions = [];
-  for (const p of projects) {
-    const versions = await API.projects.versions(p.id);
-    allVersions.push(...versions.map(v => ({ ...v, projectName: p.name })));
+  try {
+    const projects = await API.projects.list();
+    const versionLists = await Promise.all(projects.map(p =>
+      API.projects.versions(p.id).then(vs => vs.map(v => ({ ...v, projectName: p.name }))).catch(() => [])
+    ));
+    allVersions = versionLists.flat();
+  } catch (err) {
+    el.innerHTML = `<div class="page-body"><div class="form-error">${ICONS.alert} ${esc(err.message)}</div></div>`;
+    return;
   }
 
+  const versionOptions = allVersions.map(v =>
+    `<option value="${v.id}">${esc(v.projectName)} — ${esc(v.name)}</option>`).join('');
   const versionSelect = `
     <select id="import-version-select">
       <option value="">Don't link to a version</option>
-      ${allVersions.map(v => `<option value="${v.id}">${v.projectName} — ${v.name}</option>`).join('')}
+      ${versionOptions}
     </select>`;
 
   el.innerHTML = `
@@ -99,7 +106,7 @@ async function renderImport(params = {}) {
           <div class="card-title" style="margin-bottom:10px">Link all to Version (optional)</div>
           <select id="folder-version-select">
             <option value="">Don't link to a version</option>
-            ${allVersions.map(v => `<option value="${v.id}">${v.projectName} — ${v.name}</option>`).join('')}
+            ${versionOptions}
           </select>
         </div>
         <div class="btn-row">
@@ -153,7 +160,15 @@ function showImportProgress(containerId, label) {
 }
 
 // ── Tab switching ─────────────────────────────────────────────────────────────
-function switchImportTab(tab) {
+async function switchImportTab(tab) {
+  // A parsed preview is discarded on tab switch — never silently (a big folder
+  // parse is minutes of work to redo).
+  if (_importParsed || _folderParsedItems.length) {
+    const ok = await confirmDialog('Discard parsed preview?',
+      'Switching tabs clears the current parsed preview — you would need to upload and parse again. Continue?',
+      { confirmLabel: 'Discard & switch' });
+    if (!ok) return;
+  }
   document.getElementById('import-gdrive-mode').classList.toggle('hidden', tab !== 'gdrive');
   document.getElementById('import-single-mode').classList.toggle('hidden', tab !== 'single');
   document.getElementById('import-folder-mode').classList.toggle('hidden', tab !== 'folder');
@@ -209,9 +224,9 @@ async function renderGdrivePanel() {
       </div>
       <div id="gdrive-folder-name" class="text-muted" style="font-size:11px;margin-top:4px"></div>
       <p class="text-muted" style="font-size:11px;margin-top:6px">
-        Reads every Google Doc (Docs API) and .docx file in the folder and all its
-        subfolders — shared folders and shortcuts included. Subfolder names along
-        a file's path become its tags.
+        Reads every Google Doc, .docx, .md and “… test tracker.xlsx” file in the
+        folder and all its subfolders — shared folders and shortcuts included.
+        Subfolder names along a file's path become its tags.
       </p>`;
   } catch (err) {
     panel.innerHTML = `<div class="form-error">${esc(err.message)}</div>`;
@@ -275,12 +290,13 @@ async function handleImportDrop(event) {
 }
 
 async function doImportPreview(file) {
-  const prog = showImportProgress('import-status', `Uploading ${esc(file.name)}…`);
+  // Labels are set via textContent — pass the raw name (esc() would double-escape)
+  const prog = showImportProgress('import-status', `Uploading ${file.name}…`);
   const fd = new FormData();
   fd.append('file', file);
   try {
     const result = await API.uploadProgress('/import/preview', fd,
-      pct => pct < 100 ? prog.upload(pct) : prog.pending(`Parsing ${esc(file.name)}…`));
+      pct => pct < 100 ? prog.upload(pct) : prog.pending(`Parsing ${file.name}…`));
     _importParsed = result.parsed;
 
     const tracker = result.parsed.tracker;
@@ -324,7 +340,7 @@ async function doImportPreview(file) {
     document.getElementById('import-preview').classList.remove('hidden');
     prog.clear();
   } catch (err) {
-    prog.fail(err.message);
+    prog.fail(esc(err.message));   // fail() renders HTML — escape server text
   }
 }
 
@@ -438,16 +454,28 @@ async function processFolderFiles(files, fromDrop = false) {
     renderFolderPreview(_folderParsedItems, data.results);
     prog.clear();
   } catch (err) {
-    prog.fail(err.message);
+    prog.fail(esc(err.message));   // fail() renders HTML — escape server text
   }
 }
 
 function renderFolderPreview(items, allResults) {
+  // Anything that didn't parse is listed BY NAME with its reason — in a
+  // 100-file import, "3 skipped" without saying which is useless.
   const skipped = allResults.filter(r => !r.ok);
   document.getElementById('folder-file-count').textContent =
     `${items.length} to import${skipped.length ? `, ${skipped.length} skipped` : ''}`;
 
-  document.getElementById('folder-preview-list').innerHTML = items.map((item, idx) => `
+  const skippedHtml = skipped.length ? `
+    <div style="padding:10px 0;border-bottom:1px solid var(--border-subtle)">
+      <div class="t-label" style="margin-bottom:6px;color:var(--fail)">${skipped.length} file${skipped.length === 1 ? '' : 's'} skipped</div>
+      ${skipped.map(r => `
+        <div style="display:flex;gap:8px;align-items:baseline;padding:2px 0">
+          <span class="mono text-sm" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.relativePath || r.filename)}">${esc(r.filename)}</span>
+          <span class="text-muted text-sm">— ${esc(r.error || r.reason || 'unsupported')}</span>
+        </div>`).join('')}
+    </div>` : '';
+
+  document.getElementById('folder-preview-list').innerHTML = skippedHtml + items.map((item, idx) => `
     <div style="display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--border-subtle)">
       <div class="feed-icon tone-info" style="margin-top:1px">${ICONS.doc}</div>
       <div style="flex:1;min-width:0">
@@ -473,9 +501,14 @@ async function saveFolderImport() {
   try {
     const items = _folderParsedItems.map(item => item.parsed);
     const result = await API.importSaveBatch({ items, versionId });
-    const saved   = result.saved.filter(r => !r.error).length;
-    const errored = result.saved.filter(r => r.error).length;
-    toast(`Imported ${saved} verification(s)${errored ? `, ${errored} failed` : ''}`, 'success');
+    const failed = result.saved.filter(r => r.error);
+    const saved  = result.saved.length - failed.length;
+    if (failed.length) {
+      // Name the failures — a green toast claiming success would hide them.
+      toast(`Imported ${saved} verification(s); ${failed.length} failed: ${failed.map(f => f.title || '?').join(', ')}`, 'error', 8000);
+    } else {
+      toast(`Imported ${saved} verification(s)`, 'success');
+    }
     resetFolderImport();
   } catch (err) { toast(err.message, 'error'); }
 }

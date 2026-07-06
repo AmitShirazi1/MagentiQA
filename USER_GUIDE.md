@@ -75,8 +75,11 @@ Open the app in your browser (default **http://localhost:3000**).
 - Forgot your password? An admin can reset it for you.
 
 Your login persists across server restarts, and the browser **Back/Forward**
-buttons work throughout the app. You can change your own password any time from the
-account menu (top-right) → **Change password**.
+buttons work throughout the app. If your session ever expires mid-use, the app
+returns you to the login screen with a note — sign back in and continue. You can
+change your own password any time from the account menu (top-right) →
+**Change password**. Repeated failed login attempts are throttled for a few
+minutes — that's deliberate protection, just wait and retry.
 
 ---
 
@@ -93,7 +96,17 @@ The left sidebar is your main navigation:
 | **Import** | Bring in verifications from files or Google Drive |
 | **Approvals** | Review and approve/reject verification results |
 | **Audit Trail** | The immutable history of every action |
-| **Admin** | Users, data export, integrations, **backups** |
+| **Admin** | Users, data export, integrations, **backups** (administrators only — hidden for other roles) |
+
+The **top bar** adds three tools available on every page:
+
+- **Global search** — press **/** anywhere (or click the search box) to search
+  pages and verifications by title or ID; picking a verification jumps to the
+  library filtered to it.
+- **Notifications bell** — shows pending approvals for the roles that can resolve
+  them (admins and approvers).
+- **Theme toggle** — switch between light and dark; also available in the
+  account menu. Your choice is remembered on this device.
 
 ---
 
@@ -108,12 +121,14 @@ set from the version's detail page. The Dashboard **remembers your last project
 and version** on this device — switch tabs and come back, or restart the app, and
 it reopens right where you left off.
 
-**Needs your attention** leads the page — a work queue grouped by what to act on:
+**Continue where you left off** leads the page — a work queue grouped by what to
+act on:
 
-- **Continue where you left off** — verifications in progress, with a **Resume**
-  button and (for setup-tracked runs) how many setups are done.
-- **Investigate failures** and **Unblock** — failed and blocked verifications,
-  with **Review** / **Re-execute** actions.
+- Verifications **in progress**, with a **Resume** button and (for setup-tracked
+  runs) how many setups are done.
+- **Investigate failures** — failed verifications, with **Review** and
+  **Re-execute** actions.
+- **Unblock** — blocked verifications, with an **Open** button.
 - **Pending approvals** — items awaiting sign-off, linking to the Approvals page.
 - **Jump back in** — verifications you recently opened on this device.
 
@@ -126,25 +141,28 @@ an overall verdict (**Ready for release**, **In progress**, or **At risk**).
 These progress figures are **unit-based** — each setup of a setup-tracked
 verification is counted on its own ("setup-verification couples"), so its setups
 split across passed / failed / blocked rather than collapsing into one *Partial*.
-**Coverage** is the share of units with a terminal verdict (**Passed + Failed**),
-and the bar shows the passed / failed / blocked / remaining split. (*Partial*
-survives only as a setup-tracked verification's rolled-up badge — never as a
-count, since every setup is bucketed on its own.)
+**Coverage** is the share of units with a terminal verdict (**Passed + Failed +
+N/A**), and the bar shows the status split. (In the unit-based readiness
+figures, *Partial* survives only as a setup-tracked verification's rolled-up
+badge, since every setup is bucketed on its own.)
 
 The **Verifications** table lists the version's tests with **attention items
 first** (failed, blocked, in progress, and items pending approval before
 completed work). Above it, a compact metric strip doubles as **filters**: click
 **Failed**, **In Progress**, etc. to narrow the list, click again or **All** to
-clear. Each row has inline **Execute** and **View** buttons after the title; use
-**Open in version view** to see the full grouped list with the same filter
-applied. **Recent Activity** closes the page.
+clear. Unlike the readiness figures, this strip counts whole
+**verifications** (so it includes a **Partial** chip for setup-tracked
+verifications with mixed results, and an **N/A** chip when any exist). Each row
+has inline **Execute** and **View** buttons after the title; use **Open in
+version view** to see the full grouped list with the same filter applied.
+**Recent Activity** closes the page.
 
 ---
 
 ## 5. Projects & Versions
 
 **Create a project:** Projects page → **New Project**. Give it a name and a
-**type** (`US_SOFTWARE`, `EU_SOFTWARE`, or `IMAGE_VERSION`).
+**type** (`US Software`, `EU Software`, `Image Version`, or `Internal Tool`).
 
 **Rename a project:** click the pencil icon on a project card → **Edit Project**,
 change its **name** (also description and Git repo), and **Save Changes**.
@@ -160,8 +178,9 @@ removes the version and all of its verification runs (this cascade can't be
 undone). The same edits are available from the version page via **Edit version**.
 
 The version page opens with a row of status cards — **Total, Not Started, In
-Progress, Blocked, Failed, Passed** — each marked by a coloured left accent (green
-passed, red failed, blue in progress, grey not started). These count **execution
+Progress, Blocked, Failed, Passed**, plus an **N/A** card whenever any unit was
+signed *Not Applicable* — each marked by a coloured left accent (green passed,
+red failed, blue in progress, grey not started). These count **execution
 units**: a standard verification is one unit, and **each setup of a setup-tracked
 verification is counted on its own**, so the totals here match the **Execution
 Progress** bar below them exactly. (There is no *Partial* card — a setup that
@@ -193,10 +212,15 @@ sub-rows** only — the collapsed parent row leaves it blank.
 
 A setup-tracked verification's own badge **summarises its setups**: **Blocked** if
 any setup has a blocked step, otherwise **In Progress** if any setup is under way
-or only some are done, otherwise the rolled-up verdict (**Passed** when every setup
-passed, **Partial** when they finished with mixed results, **Not Started** until a
-setup is touched). So a verification never reads "Not Started" once any of its
-setups is in progress or blocked.
+or only some are done, otherwise the rolled-up verdict (**Passed** when every
+setup passed or was signed N/A, **N/A** when every setup was signed N/A,
+**Partial** when they finished with mixed pass/fail results, **Not Started**
+until a setup is touched). So a verification never reads "Not Started" once any
+of its setups is in progress or blocked.
+
+A setup-tracked verification **with no setups defined yet** shows a clear warning
+row with an **Add setups** button instead of an Execute button — there is nothing
+to execute until its setups exist.
 
 **In Progress** and **Blocked** reflect work that's under way but not yet signed:
 a unit counts as **In Progress** as soon as someone records a step in an unsigned
@@ -286,6 +310,9 @@ On the **Setup Trackers** page you can:
   details you fill in by hand, they're the **outcome** of running the setup — the
   pass/fail verdict and who signed it. Importing a tracker that already has these
   filled in is treated exactly as if a tester had run the setup and signed it.
+- Each setup's **Test ID must be unique** — it's the identity that drafts and
+  executions attach to. If the editor holds duplicates, saving warns you first
+  (duplicates get a "(2)" suffix so no two setups collapse onto each other).
 - See **coverage** at a glance — e.g. "7/10 setups passed" — both as a baseline
   (from the table) and per-version (from executions tagged with a setup).
 
@@ -309,6 +336,10 @@ Go to the **Import** page. There are three tabs:
 
 A progress bar tracks the upload and parsing, so a large file or folder never
 looks like a frozen page — wait for it to finish before reviewing the preview.
+In a folder import, any file that couldn't be parsed is listed **by name with
+the reason** at the top of the preview, so nothing is silently skipped.
+Switching tabs while a parsed preview is open asks for confirmation first (the
+preview would be discarded).
 
 **Supported formats:**
 
@@ -327,8 +358,12 @@ duplicate.
 in the same folder — `hardware setup.docx` ↔ `hardware setup test tracker.xlsx`.
 On a folder/Drive import the two are paired automatically and the verification
 becomes setup-tracked. A tracker imported on its own attaches to (or creates) the
-verification of the same base name. Summary rows are ignored; parsing starts at
-the table header (found by its `Test ID` column) and **every column is captured**.
+verification of the same base name (the match is case-insensitive). Summary rows
+are ignored; parsing starts at the table header (found by its `Test ID` column)
+and **every column is captured**; date cells import as readable dates. A tracker
+whose header can't be recognised **fails with a clear error instead of
+importing empty** — a re-import can never silently wipe a verification's
+existing setups.
 
 ---
 
@@ -341,9 +376,9 @@ can read them directly — no manual download.
 2. Browse to the folder (shared folders, "Shared with me", and shortcuts are
    supported) and **Import**. Need a folder that doesn't exist yet? **New folder**
    in the picker creates one inside the folder you're viewing and steps into it.
-3. Native Google Docs are read as structured content; `.docx` and `.xlsx` files in
-   Drive are downloaded and run through the same parser as a manual import.
-   Subfolder names along each file's path become tags.
+3. Native Google Docs are read as structured content; `.docx`, `.md` and `.xlsx`
+   files in Drive are downloaded and run through the same parsers as a manual
+   import. Subfolder names along each file's path become tags.
 
 **Export the PDF report to Drive** — the **PDF to Drive** button on a version
 uploads the version's full PDF report (results + approvals) into a Drive folder
@@ -382,43 +417,66 @@ verification you want to run.
 2. For a **setup-tracked** verification, the **Setups in this version** panel at
    the top of the right column is your selector — each entry previews the setup's
    Test ID, details, tester and status; click one to perform it. A setup's status
-   reflects what you recorded: a signed **Passed/Failed**, **Blocked** if any step
-   is blocked, **Not Tested** if its steps are all not-tested, otherwise **In
-   progress** or **Not performed**. (A compact briefing strip under the header
-   shows the selected setup's descriptive details — not its status or tester,
-   which are the outcome of running it.)
-   Each setup is recorded **independently** — your marks for one setup don't carry
-   over to another — and is signed on its own.
-3. **Review & Sign** the execution. It unlocks only once **every step is Pass or
+   reflects the latest state of work on it: live draft marks first (**In
+   progress**, or **Blocked** if any recorded step is blocked — even over an
+   earlier signed result, since a re-execution in progress is the current
+   truth), otherwise its signed **Passed/Failed/N&#8288;/&#8288;A** verdict,
+   otherwise **Not performed**. (A compact briefing strip under the header shows
+   the selected setup's descriptive details — not its status or tester, which
+   are the outcome of running it.) Each setup is recorded **independently** —
+   your marks for one setup don't carry over to another — and is signed on its
+   own. The last entry, **Not setup-specific**, records a run without
+   attributing it to any setup (it won't move the setup coverage).
+3. **Mark steps as passed** (above the steps) marks every step that has no
+   result yet as *Pass* in one click — steps you already recorded are left
+   untouched, so record the failures first and then sweep the rest.
+4. **Review & Sign** the execution. It unlocks only once **every step is Pass or
    Fail**; a step left **Blocked, Not Tested or unmarked** keeps it locked (a
-   panel lists what still needs a result). Signing applies your **electronic
-   signature** (FDA 21 CFR Part 11 style), shown as the verification's **"Verified
-   By"** signature in the report. For a setup-tracked verification it also records
-   the setup's outcome — its **Status** column becomes this run's pass/fail verdict
-   and its **Tester Name** column becomes your name — which is what reappears in an
-   exported tracker.
-4. You can **bulk-sign** several executions at once.
+   panel lists what still needs a result). The review dialog derives the
+   **Overall Result** from your step marks; you can override it (Passed /
+   Failed / Blocked / In Progress / **N/A** — use N/A for a setup that doesn't
+   apply, it counts as covered without passing or failing). Signing applies
+   your **electronic signature** (FDA 21 CFR Part 11 style), shown as the
+   verification's **"Verified By"** signature in the report. For a setup-tracked
+   verification it also records the setup's outcome — its **Status** column
+   becomes this run's verdict and its **Tester Name** column becomes your name —
+   which is what reappears in an exported tracker.
 
-Your marks, notes and deviations **autosave continuously** as an in-progress
-draft, so you can leave and pick up where you left off. Drafts are **shared**: a
-colleague can continue a run you started (and vice versa), and whoever finally
-signs is recorded as the performer. Until it's signed, the verification shows as
-**In Progress** on the version and dashboard — or **Blocked** if you've marked any
-step *Blocked* — so a blocker is visible to the whole team while you sort it out.
-Signing turns the draft into the permanent, e-signed execution and clears it.
+Your marks, notes, deviations and elapsed time **autosave continuously** as an
+in-progress draft — a small **Autosaved** indicator in the header confirms each
+save (and warns if saving starts failing). You can leave and pick up where you
+left off. Drafts are **shared**: a colleague can continue a run you started (and
+vice versa), and whoever finally signs is recorded as the performer. Until it's
+signed, the verification shows as **In Progress** on the version and dashboard —
+or **Blocked** if you've marked any step *Blocked* — so a blocker is visible to
+the whole team while you sort it out. Signing turns the draft into the
+permanent, e-signed execution and clears it.
 
-Each signature is an HMAC over the user, entity, timestamp and meaning, so any
-later tampering with the record is detectable. An execution's overall result rolls
-up into the version-test status and the dashboard.
+> **Attached evidence is the one thing that doesn't autosave** — files upload
+> when you Sign & Submit. If you try to leave with unsent files attached, the
+> app asks before discarding them.
+
+Each signature is an HMAC over the user, entity, timestamp, meaning **and a
+digest of the signed content**, so any later tampering with the record — the
+signature or the results themselves — is detectable. An execution's overall
+result rolls up into the version-test status and the dashboard.
 
 ---
 
 ## 11. Evidence
 
-While recording or viewing an execution you can **attach evidence** — screenshots,
-logs, videos, PDFs, etc. Files are stored on the server under
-`storage/evidence/<execution>/` and listed on the execution. You can download or
-remove evidence files.
+While recording an execution you can **attach evidence** — screenshots, logs,
+videos, PDFs, etc. — either per step (each step card has an Evidence toggle) or
+as general evidence in the side panel. The files upload when you **Sign &
+Submit** and become part of the permanent record, stored on the server under
+`storage/evidence/<execution>/`.
+
+Afterwards, a signed run's evidence is a click away: the **Execution History**
+panel (on the execution screen) and the verification's **View** dialog both show
+an evidence-file link — click it to list the files with **Download** buttons.
+Evidence on a signed execution can't be removed from the UI; it is part of the
+signed record (resetting or unlinking the verification removes the whole record,
+evidence included).
 
 > Housekeeping: evidence files that no record references (e.g. an interrupted
 > upload) are automatically swept away after a short grace period, so orphaned
@@ -433,13 +491,15 @@ version was verified by all the verifications in its report.
 
 - **Requesting:** on a version, click **Request approval**. A request is also
   created **automatically** once the version reaches **100% coverage** — every
-  execution **unit** has a terminal verdict (Passed or Failed), which for a
+  execution **unit** has a terminal verdict (Passed, Failed or N/A), which for a
   setup-tracked verification means *every one of its setups*. A version has at most
   one open request; if coverage later drops (including when a fresh in-progress
   draft reopens a unit), an *auto*-request is withdrawn (a manual one is kept).
-- **Resolving:** the request appears on the **Approvals** page (and the dashboard
-  "Approvals" count / work queue). An **ADMIN** or **APPROVER** can **Approve** or
-  **Reject** (optionally with a comment).
+- **Resolving:** the request appears on the **Approvals** page (and, for admins
+  and approvers, in the dashboard work queue and the notification bell). An
+  **ADMIN** or **APPROVER** can **Approve** or **Reject** (optionally with a
+  comment). The queue shows who requested each sign-off; **Approve asks you to
+  confirm** — it applies your electronic signature, which can't be undone.
 - **Approving signs the version.** It records the version's **"Approved By"**
   electronic signature, which fills the report's **Version Approval** box (name,
   date, hash). Each verification keeps its own **"Verified By"** signature from
@@ -471,30 +531,33 @@ page and on each version card in a project:
   with **no** results — for reuse as the canonical source set. See
   [Google Drive sync](#9-google-drive-sync-optional) for details.
 
-The PDF's summary statistics read **Total → Not Started → In Progress → Failed →
-Partially Passed → Passed**; **Not Started** and **In Progress** (shown in blue)
-appear only when they aren't zero, while the rest always show.
+The PDF's summary statistics read **Total → Not Started → In Progress → Blocked →
+Failed → Partially Passed → Passed**; **Not Started**, **In Progress** and
+**Blocked** appear only when they aren't zero, while the rest always show.
 
-- **All verifications (JSON):** Admin page → **Data Export** downloads the entire
-  verification library as JSON for backup or external processing.
-- **Single version (JSON):** a full export of one version including its tests,
-  executions, step results, signatures and evidence metadata.
+- **All verifications (JSON):** the **Export JSON** button on the Verifications
+  page toolbar (also on the Admin page under **Data Export**) downloads the
+  entire verification library as JSON for backup or external processing.
 
 ---
 
 ## 14. Audit trail
 
 The **Audit Trail** page is an immutable, searchable log of every
-verification-relevant event: `CREATE`, `UPDATE`, `DELETE`, `EXECUTE`, `SIGN`,
-`APPROVE`/`REJECT`, `IMPORT`, `EXPORT`, `LINK`/`UNLINK`. Each entry records the
-user, timestamp, IP address, and a before/after diff. Click an entry for full
-detail. You can filter by entity, record, or user.
+verification-relevant event: `CREATE`, `UPDATE`, `DELETE`, `RESET`, `EXECUTE`,
+`SIGN`, `APPROVE` (covering both approve and reject resolutions), `IMPORT`,
+`EXPORT`. Each entry records the user, timestamp, IP address, and a before/after
+diff. Click an entry for full detail. A free-text filter matches the user,
+action, entity and summary; the **action** dropdown narrows to one action type.
+Entries load 200 at a time, newest first — **Load older entries** at the bottom
+pages further back.
 
 ---
 
 ## 15. Admin: users & roles
 
-The **Admin** page (visible to all signed-in users, with admin-only actions) shows:
+The **Admin** page is for administrators only (its sidebar entry is hidden for
+other roles). It shows:
 
 - **Users** — everyone in the system, their role, status (Active/Inactive), and when
   they joined. An **ADMIN** can **Edit Role**, **Reset password**, and
@@ -518,9 +581,9 @@ deactivate or demote the only remaining active admin.
 
 | Role | Typically… | Can additionally |
 |------|------------|------------------|
-| **ADMIN** | The seeded `sysadmin`, or anyone an admin promotes | Everything: invite/deactivate users, change roles, reset passwords, delete projects, resolve approvals, create backups |
-| **Approver** | Assigned by admin | Approve/reject approvals |
-| **QA Engineer** | Default for invited accounts | Day-to-day work incl. deleting verifications |
+| **ADMIN** | The seeded `sysadmin`, or anyone an admin promotes | Everything: invite/deactivate users, change roles, reset passwords, delete projects/versions, resolve approvals, create backups, the Admin page |
+| **Approver** | Assigned by admin | Approve/reject version sign-offs |
+| **QA Engineer** | Default for invited accounts | Day-to-day work incl. deleting, resetting and unlinking verifications |
 
 Permissions are enforced on the server, and the UI hides buttons you can't use. Every
 user-management action (invite, role change, deactivation, password reset) is recorded
@@ -568,11 +631,11 @@ Automated pipelines (Jenkins, GitHub Actions, etc.) can push results directly:
 
 ```
 POST /api/executions/ci
-Authorization: Bearer <MAGENTIQA_CI_API_KEY>
+Authorization: Bearer <MAGENTIQA_CI_API_KEY>     (or header: x-api-key: <key>)
 
 {
   "versionTestId": "...",
-  "result": "PASSED" | "FAILED",
+  "result": "PASSED" | "FAILED" | "BLOCKED",
   "swVersion": "v2.4.1",
   "buildNumber": "204",
   "ciJobUrl": "https://jenkins/...",
@@ -580,8 +643,11 @@ Authorization: Bearer <MAGENTIQA_CI_API_KEY>
 }
 ```
 
-The API key lives in the server's `.env`. The exact `versionTestId` values and the
-key are available to admins; see the **CI/CD Integration** card on the Admin page.
+The webhook is **disabled until an administrator sets `MAGENTIQA_CI_API_KEY`**
+in the server's `.env`. Submitted runs are recorded under the dedicated
+**CI Service** account — never under a person. The request template is shown on
+the **CI/CD Integration** card on the Admin page; ask an administrator for the
+key and the `versionTestId` values.
 
 ---
 
@@ -600,4 +666,6 @@ key are available to admins; see the **CI/CD Integration** card on the Admin pag
 - **Who can do what?** See [Roles](#15-admin-users--roles). If a button is missing,
   your role probably doesn't allow that action.
 - **Is anything sent to the cloud?** No, unless you explicitly connect Google
-  Drive. All data stays in the local SQLite database and the `storage/` folder.
+  Drive. All data stays in the local SQLite database and the `storage/` folder,
+  and even the fonts are served by the app itself — the browser makes no
+  external requests.

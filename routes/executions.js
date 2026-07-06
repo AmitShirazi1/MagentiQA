@@ -3,15 +3,31 @@ const router = express.Router();
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const db = require('../lib/db');
 const { audit } = require('../lib/audit');
 const { sign, verify } = require('../lib/signature');
 const { requireAuth } = require('../lib/auth');
 const { setupRollup } = require('../lib/rollup');
 const { autoRequestIfComplete } = require('../lib/approvals');
+const { EVIDENCE_DIR, toStoredPath, resolveStoredPath } = require('../lib/storage');
 
-const EVIDENCE_DIR = path.join(__dirname, '..', 'storage', 'evidence');
 if (!fs.existsSync(EVIDENCE_DIR)) fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
+
+// Every result the app understands, terminal or not. NOT_TESTED never reaches
+// here — it's a step-level state; a run must resolve to one of these.
+const RESULT_VALUES = ['PASSED', 'FAILED', 'BLOCKED', 'IN_PROGRESS', 'NOT_APPLICABLE'];
+
+// Runs *before* multer, so nothing is written to disk for a bogus execution id —
+// and the id used in the destination path is guaranteed to be a real record id,
+// not attacker-controlled path material.
+function validateExecutionParam(req, res, next) {
+  const { executionId } = req.params;
+  if (!/^[A-Za-z0-9-]{1,64}$/.test(executionId || '') || !db.executions.findById(executionId)) {
+    return res.status(404).json({ error: 'Execution not found' });
+  }
+  next();
+}
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -127,13 +143,28 @@ router.post('/', requireAuth, (req, res) => {
   } = req.body;
 
   if (!versionTestId || !result) return res.status(400).json({ error: 'versionTestId and result required' });
+  if (!RESULT_VALUES.includes(result)) {
+    return res.status(400).json({ error: `result must be one of ${RESULT_VALUES.join(', ')}` });
+  }
 
   const vt = db.versionTests.findById(versionTestId);
   if (!vt) return res.status(404).json({ error: 'VersionTest not found' });
 
+  // A setup-tracked verification with no setups has no executable units — a run
+  // would roll up to NOT_STARTED and never appear anywhere. Refuse clearly.
+  const testDef = db.tests.findById(vt.testDefId);
+  if (testDef && (testDef.type || 'STANDARD') === 'SETUP_TRACKED' && db.setups.count({ testId: vt.testDefId }) === 0) {
+    return res.status(400).json({ error: 'This setup-tracked verification has no setups yet — add setups before executing' });
+  }
+
   // Accumulated on-screen time this run took (banked across leave/continue, this
   // setup only) — recorded on the run and folded into the unit's rolling average.
   const dur = Math.max(0, Number(durationMs) || 0);
+
+  // All writes for a signed run — execution, step results, status rollup,
+  // signature, audit, draft cleanup — land atomically: a crash can't leave a
+  // half-recorded formal record.
+  const { ex, sig } = db.transaction(() => {
 
   const ex = db.executions.create({
     versionTestId,
@@ -233,16 +264,25 @@ router.post('/', requireAuth, (req, res) => {
   db.executionDrafts.findAll({ versionTestId, setupId: setupId || null })
     .forEach(d => db.executionDrafts.delete(d.id));
 
+  return { ex, sig };
+  }); // end transaction
+
   res.status(201).json({ ...ex, signature: sig });
 });
 
 // ── Signatures ────────────────────────────────────────────────────────────────
 
-// POST /api/executions/:id/sign
+// POST /api/executions/:id/sign — add a REVIEWED/APPROVED counter-signature.
+// EXECUTED signatures are only ever created automatically when a run is
+// recorded (POST /), by the person who ran it — they can't be added here.
 router.post('/:executionId/sign', requireAuth, (req, res) => {
-  const { meaning } = req.body; // REVIEWED | APPROVED
-  if (!['REVIEWED', 'APPROVED', 'EXECUTED'].includes(meaning)) {
+  const { meaning } = req.body;
+  if (!['REVIEWED', 'APPROVED'].includes(meaning)) {
     return res.status(400).json({ error: 'meaning must be REVIEWED or APPROVED' });
+  }
+  // Same authority as version-level sign-off (PUT /api/approvals/:id)
+  if (!['ADMIN', 'APPROVER'].includes(req.user.role)) {
+    return res.status(403).json({ error: 'Only an admin or approver can review/approve an execution' });
   }
 
   const ex = db.executions.findById(req.params.executionId);
@@ -250,23 +290,6 @@ router.post('/:executionId/sign', requireAuth, (req, res) => {
 
   const sig = sign(req.user.id, ex.id, meaning, req);
   res.json(sig);
-});
-
-// POST /api/executions/bulk-sign — sign multiple executions at once
-router.post('/bulk-sign', requireAuth, (req, res) => {
-  const { executionIds, meaning } = req.body;
-  if (!Array.isArray(executionIds) || !meaning) {
-    return res.status(400).json({ error: 'executionIds array and meaning required' });
-  }
-
-  const results = [];
-  for (const id of executionIds) {
-    const ex = db.executions.findById(id);
-    if (!ex) { results.push({ id, error: 'Not found' }); continue; }
-    const sig = sign(req.user.id, id, meaning, req);
-    results.push({ id, sig });
-  }
-  res.json(results);
 });
 
 // GET /api/executions/:id/verify — verify signature integrity
@@ -285,10 +308,8 @@ router.get('/:executionId/evidence', requireAuth, (req, res) => {
 });
 
 // POST /api/executions/:executionId/evidence — upload file
-router.post('/:executionId/evidence', requireAuth, upload.array('files', 20), (req, res) => {
+router.post('/:executionId/evidence', requireAuth, validateExecutionParam, upload.array('files', 20), (req, res) => {
   const { executionId } = req.params;
-  const ex = db.executions.findById(executionId);
-  if (!ex) return res.status(404).json({ error: 'Execution not found' });
 
   const saved = [];
   for (const file of req.files || []) {
@@ -297,7 +318,7 @@ router.post('/:executionId/evidence', requireAuth, upload.array('files', 20), (r
       executionId,
       type,
       filename: file.originalname,
-      path: file.path,
+      path: toStoredPath(file.path),   // storage-relative, survives relocation
       mimeType: file.mimetype,
       size: file.size,
       description: req.body.description || '',
@@ -312,14 +333,14 @@ router.post('/:executionId/evidence', requireAuth, upload.array('files', 20), (r
 router.get('/:executionId/evidence/:evidenceId/download', requireAuth, (req, res) => {
   const ev = db.evidence.findById(req.params.evidenceId);
   if (!ev) return res.status(404).json({ error: 'Not found' });
-  res.download(ev.path, ev.filename);
+  res.download(resolveStoredPath(ev.path), ev.filename);
 });
 
 // DELETE /api/executions/:executionId/evidence/:evidenceId
 router.delete('/:executionId/evidence/:evidenceId', requireAuth, (req, res) => {
   const ev = db.evidence.findById(req.params.evidenceId);
   if (!ev) return res.status(404).json({ error: 'Not found' });
-  try { fs.unlinkSync(ev.path); } catch {}
+  try { fs.unlinkSync(resolveStoredPath(ev.path)); } catch {}
   db.evidence.delete(ev.id);
   audit(req.user.id, 'DELETE', 'evidence', ev.id, ev, null, req);
   res.json({ ok: true });
@@ -335,60 +356,102 @@ function detectEvidenceType(mime, filename) {
 
 // ── CI webhook ────────────────────────────────────────────────────────────────
 
+// Constant-time string comparison (length is not secret-dependent here)
+function safeEqual(a, b) {
+  const ha = crypto.createHash('sha256').update(String(a)).digest();
+  const hb = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+
+// CI results map onto the app's vocabulary; anything else is rejected rather
+// than silently coerced.
+const CI_RESULTS = { SUCCESS: 'PASSED', PASSED: 'PASSED', FAILURE: 'FAILED', FAILED: 'FAILED', BLOCKED: 'BLOCKED' };
+
+// Executions submitted by CI are attributed to a dedicated, login-disabled
+// service account — never to a human who didn't run them.
+function getCiUser() {
+  let user = db.users.findOne({ username: 'ci@magentiqa.local' })
+          || db.users.findOne({ username: 'ci@vms.local' });
+  if (!user) {
+    user = db.users.create({
+      name: 'CI Service',
+      username: 'ci@magentiqa.local',
+      passwordHash: null,   // loginUser rejects password-less accounts
+      role: 'QA_ENGINEER',
+      active: true,
+    });
+  }
+  return user;
+}
+
 // POST /api/executions/ci — Jenkins/CI webhook
 router.post('/ci', (req, res) => {
   const apiKey = req.headers['x-api-key'] || req.headers['authorization']?.replace('Bearer ', '');
   const expectedKey = process.env.MAGENTIQA_CI_API_KEY || process.env.VMS_CI_API_KEY;
-  if (expectedKey && apiKey !== expectedKey) {
+  // Fail closed: an unconfigured key disables the webhook instead of opening it.
+  if (!expectedKey) {
+    return res.status(503).json({ error: 'CI webhook disabled — MAGENTIQA_CI_API_KEY is not configured' });
+  }
+  if (!apiKey || !safeEqual(apiKey, expectedKey)) {
     return res.status(401).json({ error: 'Invalid API key' });
   }
 
   const { versionTestId, result, swVersion, buildNumber, ciJobUrl, ciJobId, logs, setupId } = req.body;
   if (!versionTestId || !result) return res.status(400).json({ error: 'versionTestId and result required' });
+  const mappedResult = CI_RESULTS[String(result).toUpperCase()];
+  if (!mappedResult) {
+    return res.status(400).json({ error: `result must be one of ${Object.keys(CI_RESULTS).join(', ')}` });
+  }
 
   const vt = db.versionTests.findById(versionTestId);
   if (!vt) return res.status(404).json({ error: 'VersionTest not found' });
 
-  // Find CI user
-  const ciUser = db.users.findOne({ username: 'ci@magentiqa.local' })
-              || db.users.findOne({ username: 'ci@vms.local' });
-  const executorId = ciUser?.id || db.users.findAll()[0]?.id;
-
-  const ex = db.executions.create({
-    versionTestId,
-    executorId,
-    result: result === 'SUCCESS' || result === 'PASSED' ? 'PASSED' : 'FAILED',
-    swVersion: swVersion || '',
-    buildNumber: buildNumber || '',
-    isAutomated: true,
-    ciJobUrl: ciJobUrl || null,
-    ciJobId: ciJobId || null,
-    setupId: setupId || null,
-    summary: logs ? logs.slice(0, 2000) : '',
-    executedAt: new Date().toISOString(),
-  });
-
-  // Roll up setup-tracked verifications across all their setups (see POST /).
-  const ciTest = db.tests.findById(vt.testDefId);
-  if (ciTest && (ciTest.type || 'STANDARD') === 'SETUP_TRACKED') {
-    const setups = db.setups.findAll({ testId: vt.testDefId });
-    const allExecutions = db.executions.findAll({ versionTestId });
-    db.versionTests.update(versionTestId, { status: setupRollup(setups, allExecutions).status });
-
-    // Record the run's verdict/tester on the setup (re-created as the Status /
-    // Tester columns on export), mirroring the interactive sign path above.
-    if (setupId) {
-      const setup = db.setups.findOne({ testId: vt.testDefId, setupId });
-      if (setup) db.setups.update(setup.id, { status: ex.result, testerName: db.users.findById(executorId)?.name || '' });
-    }
-  } else {
-    db.versionTests.update(versionTestId, { status: ex.result });
+  const ciTestDef = db.tests.findById(vt.testDefId);
+  if (ciTestDef && (ciTestDef.type || 'STANDARD') === 'SETUP_TRACKED' && db.setups.count({ testId: vt.testDefId }) === 0) {
+    return res.status(400).json({ error: 'This setup-tracked verification has no setups yet — add setups before executing' });
   }
 
-  // Auto-request a version sign-off once every verification is covered.
-  autoRequestIfComplete(vt.versionId, executorId, req);
+  const ciUser = getCiUser();
+  const executorId = ciUser.id;
 
-  audit(executorId, 'EXECUTE', 'executions', ex.id, null, { ...ex, source: 'CI' }, req);
+  const ex = db.transaction(() => {
+    const ex = db.executions.create({
+      versionTestId,
+      executorId,
+      result: mappedResult,
+      swVersion: swVersion || '',
+      buildNumber: buildNumber || '',
+      isAutomated: true,
+      ciJobUrl: ciJobUrl || null,
+      ciJobId: ciJobId || null,
+      setupId: setupId || null,
+      summary: logs ? logs.slice(0, 2000) : '',
+      executedAt: new Date().toISOString(),
+    });
+
+    // Roll up setup-tracked verifications across all their setups (see POST /).
+    const ciTest = db.tests.findById(vt.testDefId);
+    if (ciTest && (ciTest.type || 'STANDARD') === 'SETUP_TRACKED') {
+      const setups = db.setups.findAll({ testId: vt.testDefId });
+      const allExecutions = db.executions.findAll({ versionTestId });
+      db.versionTests.update(versionTestId, { status: setupRollup(setups, allExecutions).status });
+
+      // Record the run's verdict/tester on the setup (re-created as the Status /
+      // Tester columns on export), mirroring the interactive sign path above.
+      if (setupId) {
+        const setup = db.setups.findOne({ testId: vt.testDefId, setupId });
+        if (setup) db.setups.update(setup.id, { status: ex.result, testerName: ciUser.name });
+      }
+    } else {
+      db.versionTests.update(versionTestId, { status: ex.result });
+    }
+
+    // Auto-request a version sign-off once every verification is covered.
+    autoRequestIfComplete(vt.versionId, executorId, req);
+
+    audit(executorId, 'EXECUTE', 'executions', ex.id, null, { ...ex, source: 'CI' }, req);
+    return ex;
+  });
 
   res.status(201).json({ ok: true, executionId: ex.id });
 });

@@ -109,7 +109,7 @@ function renderVersionTimelineItem(v, projectId, isLatest) {
               ${badge(v.status)}
               ${isLatest ? '<span class="badge badge-automated no-dot" style="background:var(--brand-dim);color:var(--brand-text)">Latest</span>' : ''}
             </div>
-            <div class="t-meta" style="margin-top:3px">Created ${relTime(v.createdAt)}</div>
+            <div class="t-meta" style="margin-top:3px">Created ${relTimeTitled(v.createdAt)}</div>
           </div>
           <div class="btn-row" onclick="event.stopPropagation()">
             <button class="btn-secondary btn-sm" onclick="${open}">Open ${ICONS.arrowR}</button>
@@ -117,7 +117,7 @@ function renderVersionTimelineItem(v, projectId, isLatest) {
             <button class="btn-ghost btn-sm" title="Export the PDF report to Google Drive" onclick="exportReportPdfToDrive('${v.id}', this)">${ICONS.upload} PDF to Drive</button>
             <button class="btn-ghost btn-sm" title="Export blank verification templates (no results) to Google Drive" onclick="exportTemplatesToDrive('${v.id}', this)">${ICONS.upload} Templates to Drive</button>
             <button class="icon-btn" title="Edit version (name & status)" aria-label="Edit version" onclick="openEditVersionModal('${projectId}','${v.id}')">${ICONS.edit}</button>
-            ${currentUser?.role === 'ADMIN' ? `<button class="icon-btn" title="Delete version" aria-label="Delete version" style="color:var(--fail)" onclick="deleteVersion('${projectId}','${v.id}','${esc(v.name)}')">${ICONS.trash}</button>` : ''}
+            ${currentUser?.role === 'ADMIN' ? `<button class="icon-btn" title="Delete version" aria-label="Delete version" style="color:var(--fail)" onclick="deleteVersion('${projectId}','${v.id}','${escJs(v.name)}')">${ICONS.trash}</button>` : ''}
           </div>
         </div>
         <div class="version-stats">
@@ -127,7 +127,7 @@ function renderVersionTimelineItem(v, projectId, isLatest) {
         </div>
         ${segmentedBar(statusSegments({
           total: v.testCount, notStarted: v.notStarted, inProgress: v.inProgress,
-          blocked: v.blocked, failed: v.failed, passed: v.passed,
+          blocked: v.blocked, failed: v.failed, passed: v.passed, na: v.na,
         }), { legend: false })}
       </div>
     </div>`;

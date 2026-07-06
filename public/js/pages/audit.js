@@ -9,12 +9,15 @@ const AUDIT_ENTITY_LABELS = {
   approvals: 'Approval',
   signatures: 'Signature',
   evidence: 'Evidence',
+  users: 'User',
+  settings: 'Settings',
 };
 
 const AUDIT_ACTION_COLORS = {
   CREATE: 'badge-info',
   UPDATE: 'badge-warn',
   DELETE: 'badge-fail',
+  RESET: 'badge-warn',
   EXECUTE: 'badge-pass',
   APPROVE: 'badge-pass',
   SIGN: 'badge-info',
@@ -24,16 +27,28 @@ const AUDIT_ACTION_COLORS = {
   UNLINK: 'badge-warn',
 };
 
+// Every action the server can write (lib/audit.js AUDITED_ACTIONS) — the filter
+// offers them all, not just whichever happen to appear in the loaded page.
+const AUDIT_ACTIONS = ['CREATE', 'UPDATE', 'DELETE', 'RESET', 'EXECUTE', 'APPROVE', 'SIGN', 'IMPORT', 'EXPORT'];
+
+const AUDIT_PAGE_SIZE = 200;
+let _auditOffset = 0;
+let _auditCount = 0;
+
 async function renderAudit(params = {}) {
   const el = document.getElementById('page-audit');
   el.innerHTML = skeletonPage();
+  _auditOffset = 0;
+  _auditCount = 0;
   try {
-    const logs = await API.audit({ limit: 200 });
+    const logs = await API.audit({ limit: AUDIT_PAGE_SIZE });
+    _auditOffset = logs.length;
+    _auditCount = logs.length;
     el.innerHTML = `
       <div class="page-header">
         <div>
           <h1>Audit Trail</h1>
-          <p class="subtitle">Immutable record of all verification events · showing latest ${logs.length}</p>
+          <p class="subtitle">Immutable record of all verification events · <span id="audit-count">showing latest ${logs.length}</span></p>
         </div>
       </div>
       <div class="toolbar">
@@ -43,7 +58,7 @@ async function renderAudit(params = {}) {
         </div>
         <select id="audit-action-filter" onchange="filterAuditRows()" style="max-width:180px;width:auto">
           <option value="">All actions</option>
-          ${[...new Set(logs.map(l => l.action))].sort().map(a => `<option value="${esc(a)}">${esc(a)}</option>`).join('')}
+          ${AUDIT_ACTIONS.map(a => `<option value="${a}">${a}</option>`).join('')}
         </select>
       </div>
       <div class="page-body">
@@ -57,26 +72,57 @@ async function renderAudit(params = {}) {
                 ${sortableTH('Entity')}
                 <th>Details</th>
               </tr></thead>
-              <tbody>
+              <tbody id="audit-tbody">
                 ${logs.length === 0
                   ? `<tr><td colspan="5" class="table-empty-cell">No audit events yet</td></tr>`
-                  : logs.map(l => `
-                    <tr class="audit-row row-click" onclick="openAuditDetailModal('${l.id}')" title="Click for full details"
-                        data-filter="${esc(((l.userName || '') + ' ' + l.action + ' ' + l.entity + ' ' + auditSummary(l)).toLowerCase())}"
-                        data-action="${esc(l.action)}">
-                      <td class="mono" style="white-space:nowrap;font-size:11px" data-sort="${l.timestamp || l.createdAt || ''}">${fmtDate(l.timestamp || l.createdAt)}</td>
-                      <td>${esc(l.userName || l.userId || 'system')}</td>
-                      <td data-sort="${esc(l.action)}"><span class="badge ${AUDIT_ACTION_COLORS[l.action] || 'badge-info'}">${esc(l.action)}</span></td>
-                      <td><span class="tag">${esc(AUDIT_ENTITY_LABELS[l.entity] || l.entity)}</span></td>
-                      <td class="text-muted text-sm">${auditSummary(l)}</td>
-                    </tr>`).join('')}
+                  : logs.map(auditRowHtml).join('')}
               </tbody>
             </table>
+          </div>
+          <div style="padding:10px 16px;border-top:1px solid var(--border-subtle);display:${logs.length < AUDIT_PAGE_SIZE ? 'none' : 'block'}" id="audit-more-wrap">
+            <button class="btn-secondary btn-sm" id="audit-more-btn" onclick="loadMoreAudit()">Load ${AUDIT_PAGE_SIZE} older entries</button>
           </div>
         </div>
       </div>`;
   } catch (err) {
     el.innerHTML = `<div class="page-body"><div class="form-error">${ICONS.alert} ${esc(err.message)}</div></div>`;
+  }
+}
+
+function auditRowHtml(l) {
+  return `
+    <tr class="audit-row row-click" onclick="openAuditDetailModal('${l.id}')" title="Click for full details"
+        data-filter="${esc(((l.userName || '') + ' ' + l.action + ' ' + l.entity + ' ' + auditSummary(l)).toLowerCase())}"
+        data-action="${esc(l.action)}">
+      <td class="mono" style="white-space:nowrap;font-size:11px" data-sort="${l.timestamp || l.createdAt || ''}">${fmtDate(l.timestamp || l.createdAt)}</td>
+      <td>${esc(l.userName || l.userId || 'system')}</td>
+      <td data-sort="${esc(l.action)}"><span class="badge ${AUDIT_ACTION_COLORS[l.action] || 'badge-info'}">${esc(l.action)}</span></td>
+      <td><span class="tag">${esc(AUDIT_ENTITY_LABELS[l.entity] || l.entity)}</span></td>
+      <td class="text-muted text-sm">${auditSummary(l)}</td>
+    </tr>`;
+}
+
+// Append the next page of (older) entries under the ones already shown.
+async function loadMoreAudit() {
+  const btn = document.getElementById('audit-more-btn');
+  if (!btn || btn.disabled) return;
+  btn.disabled = true;
+  const original = btn.textContent;
+  btn.textContent = 'Loading…';
+  try {
+    const logs = await API.audit({ limit: AUDIT_PAGE_SIZE, offset: _auditOffset });
+    _auditOffset += logs.length;
+    _auditCount += logs.length;
+    document.getElementById('audit-tbody')?.insertAdjacentHTML('beforeend', logs.map(auditRowHtml).join(''));
+    const count = document.getElementById('audit-count');
+    if (count) count.textContent = `showing latest ${_auditCount}`;
+    if (logs.length < AUDIT_PAGE_SIZE) document.getElementById('audit-more-wrap').style.display = 'none';
+    filterAuditRows();   // the active filter must apply to the new rows too
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = original;
   }
 }
 
@@ -95,13 +141,13 @@ function auditSummary(l) {
     const after = l.after ? JSON.parse(l.after) : null;
     if (after?.title) return esc(trunc(after.title, 50));
     if (after?.name)  return esc(trunc(after.name, 50));
-    return esc(l.entityId?.slice(0, 12) + '…');
+    return l.entityId ? esc(l.entityId.slice(0, 12) + '…') : '';
   } catch { return ''; }
 }
 
 async function openAuditDetailModal(logId) {
   try {
-    const log = await fetch(`/api/audit/${logId}`, { credentials: 'include' }).then(r => r.json());
+    const log = await API.get(`/audit/${logId}`);
 
     let before = null, after = null;
     try { before = log.before ? JSON.parse(log.before) : null; } catch {}

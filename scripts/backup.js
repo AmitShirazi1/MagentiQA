@@ -6,7 +6,7 @@
  *
  * Delegates to lib/backup.js (the same code path the admin "Backup" button
  * uses) so the CLI and the UI always produce identical archives:
- *   backups/magentiqa-backup-<timestamp>.zip
+ *   backups/magentiqa-backup_<timestamp>.zip
  * containing a consistent DB snapshot, the storage/ files, all application
  * code, and a BACKUP-MANIFEST.json.
  *

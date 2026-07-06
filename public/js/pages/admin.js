@@ -5,10 +5,16 @@ async function renderAdmin(params = {}) {
   el.innerHTML = skeletonPage();
   try {
     const isAdmin = currentUser?.role === 'ADMIN';
+    // The nav item is hidden for non-admins (app.js); guard direct navigation too.
+    if (!isAdmin) {
+      el.innerHTML = `<div class="page-body">${emptyState('Admin access required',
+        'This page is available to administrators only.')}</div>`;
+      return;
+    }
     const [users, backups, invites] = await Promise.all([
       API.users(),
-      isAdmin ? API.backups().catch(() => []) : Promise.resolve([]),
-      isAdmin ? API.listInvites().catch(() => []) : Promise.resolve([]),
+      API.backups().catch(() => []),
+      API.listInvites().catch(() => []),
     ]);
     el.innerHTML = `
       <div class="page-header">
@@ -48,12 +54,12 @@ async function renderAdmin(params = {}) {
                     <td class="mono">${esc(u.username)}</td>
                     <td data-sort="${esc(u.role)}">${badge(u.role)}</td>
                     <td data-sort="${active ? 'active' : 'inactive'}">${badge(active ? 'active' : 'inactive')}</td>
-                    <td class="t-meta" data-sort="${u.createdAt || ''}">${relTime(u.createdAt)}</td>
+                    <td class="t-meta" data-sort="${u.createdAt || ''}">${relTimeTitled(u.createdAt)}</td>
                     <td>
                       ${currentUser?.role === 'ADMIN' ? `
                         <div class="btn-row" style="gap:4px">
-                          <button class="btn-ghost btn-sm" onclick="openEditUserModal('${u.id}','${esc(u.name || '')}','${u.role}')">${ICONS.edit} Role</button>
-                          <button class="btn-ghost btn-sm" onclick="openResetPasswordModal('${u.id}','${esc(u.name || u.username)}')">Reset password</button>
+                          <button class="btn-ghost btn-sm" onclick="openEditUserModal('${u.id}','${escJs(u.name || '')}','${u.role}')">${ICONS.edit} Role</button>
+                          <button class="btn-ghost btn-sm" onclick="openResetPasswordModal('${u.id}','${escJs(u.name || u.username)}')">Reset password</button>
                           ${isSelf ? '' : (active
                             ? `<button class="btn-ghost btn-sm danger" onclick="setUserActive('${u.id}', false)">Deactivate</button>`
                             : `<button class="btn-ghost btn-sm" onclick="setUserActive('${u.id}', true)">Reactivate</button>`)}
@@ -85,10 +91,10 @@ async function renderAdmin(params = {}) {
                     <td class="bold">${esc(i.name || '—')}</td>
                     <td class="mono">${esc(i.username)}</td>
                     <td>${badge(i.role)}</td>
-                    <td class="t-meta">${relTime(i.expiresAt)}</td>
+                    <td class="t-meta">${relTimeTitled(i.expiresAt)}</td>
                     <td>
                       <div class="btn-row" style="gap:4px">
-                        <button class="btn-ghost btn-sm" onclick="copyInviteLink('${esc(i.url)}')">${ICONS.copy || ''} Copy link</button>
+                        <button class="btn-ghost btn-sm" onclick="copyInviteLink('${escJs(i.url)}')">${ICONS.copy || ''} Copy link</button>
                         <button class="btn-ghost btn-sm danger" onclick="revokeInvite('${i.id}')">Revoke</button>
                       </div>
                     </td>
@@ -136,12 +142,14 @@ async function renderAdmin(params = {}) {
 
           <div class="card">
             <div class="card-title" style="margin-bottom:6px">CI/CD Integration</div>
-            <p class="text-sm text-secondary mb-16">Send automated test results from Jenkins/CI via webhook:</p>
+            <p class="text-sm text-secondary mb-16">Send automated test results from Jenkins/CI via webhook.
+              The webhook is disabled until <span class="mono">MAGENTIQA_CI_API_KEY</span> is set in
+              <span class="mono">.env</span>; runs are recorded under the “CI Service” account.</p>
             <div class="code-block">POST /api/executions/ci<br>
 Authorization: Bearer &lt;MAGENTIQA_CI_API_KEY from .env&gt;<br><br>
 {<br>
 &nbsp;&nbsp;"versionTestId": "...",<br>
-&nbsp;&nbsp;"result": "PASSED" | "FAILED",<br>
+&nbsp;&nbsp;"result": "PASSED" | "FAILED" | "BLOCKED",<br>
 &nbsp;&nbsp;"swVersion": "v2.4.1",<br>
 &nbsp;&nbsp;"buildNumber": "204",<br>
 &nbsp;&nbsp;"ciJobUrl": "...",<br>
@@ -227,7 +235,7 @@ async function submitInvite() {
       </div>
       <div class="modal-footer">
         <button class="btn-secondary" onclick="closeModal();renderAdmin()">Done</button>
-        <button class="btn-primary" onclick="copyInviteLink('${esc(url)}')">${ICONS.copy || ''} Copy link</button>
+        <button class="btn-primary" onclick="copyInviteLink('${escJs(url)}')">${ICONS.copy || ''} Copy link</button>
       </div>`);
   } catch (err) { toast(err.message, 'error'); }
 }
@@ -246,7 +254,9 @@ function copyInviteLink(url) {
 }
 
 async function revokeInvite(id) {
-  if (!confirm('Revoke this invite? The link will stop working.')) return;
+  const ok = await confirmDialog('Revoke invite?',
+    'The invite link will stop working immediately.', { confirmLabel: 'Revoke' });
+  if (!ok) return;
   try {
     await API.revokeInvite(id);
     toast('Invite revoked', 'success');
@@ -257,8 +267,12 @@ async function revokeInvite(id) {
 // ── User lifecycle ──────────────────────────────────────────────────────────
 
 async function setUserActive(id, active) {
-  const verb = active ? 'Reactivate' : 'Deactivate';
-  if (!active && !confirm('Deactivate this user? They will no longer be able to sign in. Their signatures and history are preserved.')) return;
+  if (!active) {
+    const ok = await confirmDialog('Deactivate user?',
+      'They will no longer be able to sign in. Their signatures and history are preserved.',
+      { confirmLabel: 'Deactivate' });
+    if (!ok) return;
+  }
   try {
     await (active ? API.reactivateUser(id) : API.deactivateUser(id));
     toast(`User ${active ? 'reactivated' : 'deactivated'}`, 'success');
@@ -318,7 +332,7 @@ function backupListHtml(backups) {
             <tr>
               <td class="mono text-sm">${esc(b.filename)}</td>
               <td class="text-sm">${fmtBytes(b.sizeBytes)}</td>
-              <td class="t-meta">${relTime(b.createdAt)}</td>
+              <td class="t-meta">${relTimeTitled(b.createdAt)}</td>
               <td>
                 <a class="btn-ghost btn-sm" href="${API.downloadBackup(b.filename)}" download>${ICONS.download} Download</a>
               </td>

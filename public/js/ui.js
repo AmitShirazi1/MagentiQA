@@ -56,6 +56,13 @@ function openModal(title, bodyHtml, opts = {}) {
 function closeModal() {
   document.getElementById('modal-overlay').classList.add('hidden');
   document.getElementById('modal-body').innerHTML = '';
+  // A confirm dialog dismissed any other way (overlay click, ✕, Escape,
+  // navigation) resolves as "cancel" — its promise must never hang.
+  if (window._confirmResolve) {
+    const resolve = window._confirmResolve;
+    window._confirmResolve = null;
+    resolve(false);
+  }
 }
 
 // Close modal & popovers on Escape
@@ -69,7 +76,8 @@ document.addEventListener('keydown', (e) => {
 // ── Styled confirm dialog (promise-based, replaces window.confirm) ───────────
 function confirmDialog(title, message, opts = {}) {
   return new Promise(resolve => {
-    window._confirmResolve = (v) => { closeModal(); resolve(v); };
+    // Clear the handle BEFORE closeModal so the dismiss hook doesn't double-fire.
+    window._confirmResolve = (v) => { window._confirmResolve = null; closeModal(); resolve(v); };
     openModal(title, `
       <p style="font-size:13px;line-height:1.6;color:var(--text-secondary)">${esc(message)}</p>
       <div class="modal-footer">
@@ -323,9 +331,9 @@ function progressOverview(s, opts = {}) {
   const passed     = s.passed || 0;
   const failed     = s.failed || 0;
   const pct = (n) => total ? Math.round((n / total) * 100) : 0;
-  // Coverage = units with a terminal verdict (Passed + Failed); Blocked,
+  // Coverage = units with a terminal verdict (Passed + Failed + N/A); Blocked,
   // In Progress and Not Started are not yet "complete".
-  const complete = pct(passed + failed);
+  const complete = pct(passed + failed + (s.na || 0));
   const parts = [`${complete}% complete`, `${pct(passed)}% passed`];
   const failHtml = failed ? `<span class="po-fail">${pct(failed)}% failed</span>` : '';
   return `
@@ -345,20 +353,33 @@ function statusSegments(s) {
     { label: 'In Progress', value: s.inProgress || 0, cls: 'seg-prog',    swatch: 'var(--chart-2)' },
     { label: 'Blocked',     value: s.blocked || 0,    cls: 'seg-blocked', swatch: 'var(--blocked)' },
     { label: 'Failed',      value: s.failed || 0,     cls: 'seg-fail',    swatch: 'var(--chart-4)' },
+    // N/A only appears when present — most versions have none, so the legend stays quiet.
+    ...(s.na ? [{ label: 'N/A', value: s.na, cls: 'seg-rest', swatch: 'var(--chart-6)' }] : []),
     { label: 'Passed',      value: s.passed || 0,     cls: 'seg-pass',    swatch: 'var(--chart-3)' },
   ];
 }
 
 // ── Relative time ─────────────────────────────────────────────────────────────
+// Handles both directions: past ("3h ago") and future ("in 3d", e.g. an invite's
+// expiry) instead of collapsing future timestamps into "just now".
 function relTime(iso) {
   if (!iso) return '—';
   const diff = Date.now() - new Date(iso).getTime();
-  const s = Math.floor(diff / 1000);
-  if (s < 60) return 'just now';
-  const m = Math.floor(s / 60); if (m < 60) return `${m}m ago`;
-  const h = Math.floor(m / 60); if (h < 24) return `${h}h ago`;
-  const d = Math.floor(h / 24); if (d < 30) return `${d}d ago`;
+  const future = diff < 0;
+  const wrap = (n, u) => future ? `in ${n}${u}` : `${n}${u} ago`;
+  const s = Math.floor(Math.abs(diff) / 1000);
+  if (s < 60) return future ? 'in <1m' : 'just now';
+  const m = Math.floor(s / 60); if (m < 60) return wrap(m, 'm');
+  const h = Math.floor(m / 60); if (h < 24) return wrap(h, 'h');
+  const d = Math.floor(h / 24); if (d < 30) return wrap(d, 'd');
   return new Date(iso).toLocaleDateString();
+}
+
+// Relative time with the absolute timestamp as a hover tooltip — QA records
+// often need the exact moment, not just "3d ago".
+function relTimeTitled(iso) {
+  if (!iso) return '—';
+  return `<span title="${esc(fmtDate(iso))}">${relTime(iso)}</span>`;
 }
 
 function fmtDate(iso) {
@@ -473,18 +494,19 @@ function sortableTH(label, opts = {}) {
 const FEED_TONES = {
   CREATE: 'info', UPDATE: 'warn', DELETE: 'fail', EXECUTE: 'pass',
   APPROVE: 'pass', REJECT: 'fail', SIGN: 'brand', IMPORT: 'info',
-  EXPORT: 'info', LINK: 'info', UNLINK: 'warn', LOGIN: 'info',
+  EXPORT: 'info', LINK: 'info', UNLINK: 'warn', LOGIN: 'info', RESET: 'warn',
 };
 const FEED_ICONS = {
   CREATE: ICONS.plus, UPDATE: ICONS.edit, DELETE: ICONS.trash, EXECUTE: ICONS.play,
   APPROVE: ICONS.check, REJECT: ICONS.x, SIGN: ICONS.sign, IMPORT: ICONS.upload,
-  EXPORT: ICONS.download, LINK: ICONS.link, UNLINK: ICONS.link,
+  EXPORT: ICONS.download, LINK: ICONS.link, UNLINK: ICONS.link, RESET: ICONS.reset,
 };
 
 const FEED_VERBS = {
   CREATE: 'created', UPDATE: 'updated', DELETE: 'deleted', EXECUTE: 'executed',
   APPROVE: 'approved', REJECT: 'rejected', SIGN: 'signed', IMPORT: 'imported',
   EXPORT: 'exported', LINK: 'linked', UNLINK: 'unlinked', LOGIN: 'logged in',
+  RESET: 'reset',
 };
 
 function feedItem(log) {
@@ -543,5 +565,19 @@ function esc(str) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+// Escape a value for embedding inside a single-quoted JS string that itself sits
+// in an HTML attribute (onclick="f('${escJs(x)}')"): the browser HTML-decodes the
+// attribute BEFORE the JS engine parses it, so the value must be JS-escaped
+// first and HTML-escaped second. Prefer data-* attributes for new code; this is
+// for the existing inline-handler pattern.
+function escJs(str) {
+  if (str === null || str === undefined) return '';
+  return esc(String(str)
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/\r?\n/g, '\\n'));
 }

@@ -44,7 +44,22 @@ function showApp() {
   document.getElementById('user-avatar').textContent = name[0].toUpperCase();
   const topAvatar = document.getElementById('topbar-avatar');
   if (topAvatar) topAvatar.textContent = name[0].toUpperCase();
+  // The Admin page is admin-only — don't offer roles a nav item they can't use.
+  const adminNav = document.querySelector('.nav-item[data-page="admin"]');
+  if (adminNav) adminNav.classList.toggle('hidden', currentUser.role !== 'ADMIN');
 }
+
+// Called by api.js on any 401 outside /auth: the session died mid-use. Return
+// the whole app to the login screen once, instead of every click failing with a
+// toast forever.
+window._onSessionExpired = () => {
+  if (!currentUser) return;
+  currentUser = null;
+  closeModal();
+  closePopovers();
+  showLogin();
+  toast('Your session has expired — please sign in again', 'error', 6000);
+};
 
 function roleLabel(role) {
   const labels = {
@@ -142,6 +157,19 @@ function navigate(page, params = {}, push = true) {
   // bank the open on-screen segment and persist the draft so accrued time isn't
   // lost. Re-navigating within test-execute (e.g. setup deep-links) is not a leave.
   if (currentPage === 'test-execute' && page !== 'test-execute') {
+    // Step marks / notes / time autosave — but attached evidence files exist only
+    // in memory until Sign & Submit. Never discard them without asking.
+    if (typeof execHasUnsentEvidence === 'function' && execHasUnsentEvidence()) {
+      confirmDialog('Leave with unsent evidence?',
+        'Attached evidence files are only uploaded when you Sign & Submit — leaving now discards them. Step marks, notes and time are autosaved and will be here when you return.',
+        { confirmLabel: 'Leave & discard files' })
+        .then(ok => {
+          if (!ok) return;
+          if (typeof clearAllExecEvidence === 'function') clearAllExecEvidence();
+          navigate(page, params, push);
+        });
+      return;
+    }
     if (typeof flushExecTiming === 'function') flushExecTiming();
     if (typeof saveDraftNow === 'function') saveDraftNow();
   }
@@ -272,10 +300,11 @@ function toggleUserMenu(e) {
           ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg> Switch to light theme'
           : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg> Switch to dark theme'}
       </button>
+      ${currentUser?.role === 'ADMIN' ? `
       <button class="menu-item" onclick="navigate('admin')">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M6 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/></svg>
         Admin &amp; settings
-      </button>
+      </button>` : ''}
       <button class="menu-item" onclick="toggleUserMenu(event);openChangePasswordModal()">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
         Change password
@@ -341,6 +370,8 @@ function onGlobalSearch() {
   _searchTimer = setTimeout(runGlobalSearch, 220);
 }
 
+let _searchGen = 0;
+
 async function runGlobalSearch() {
   const input = document.getElementById('global-search');
   const box = document.getElementById('search-results');
@@ -348,12 +379,18 @@ async function runGlobalSearch() {
   if (!q) { box.classList.add('hidden'); return; }
 
   const ql = q.toLowerCase();
-  const pageHits = SEARCH_PAGES.filter(p => p.label.toLowerCase().includes(ql));
+  const pageHits = SEARCH_PAGES
+    .filter(p => p.page !== 'admin' || currentUser?.role === 'ADMIN')
+    .filter(p => p.label.toLowerCase().includes(ql));
 
+  // Generation token: a slow response for an older query must never overwrite
+  // the results of the query the user actually typed last.
+  const gen = ++_searchGen;
   let testHits = [];
   try {
     testHits = (await API.tests.list({ search: q })).slice(0, 8);
   } catch {}
+  if (gen !== _searchGen) return;
 
   if (!pageHits.length && !testHits.length) {
     box.innerHTML = `<div class="search-empty">No results for “${esc(q)}”</div>`;
@@ -407,8 +444,16 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ── Approval badge polling ────────────────────────────────────────────────────
+// Only roles that can actually resolve approvals get the badge and the polling —
+// a QA engineer can't act on the queue, so a permanent red dot would just nag.
 async function pollApprovalBadge() {
   if (!currentUser) return; // stop polling after logout
+  if (!['ADMIN', 'APPROVER'].includes(currentUser.role)) {
+    _pendingApprovals = [];
+    document.getElementById('approval-badge')?.classList.add('hidden');
+    document.getElementById('notif-dot')?.classList.add('hidden');
+    return;
+  }
   try {
     const approvals = await API.approvals({ status: 'PENDING' });
     _pendingApprovals = approvals;

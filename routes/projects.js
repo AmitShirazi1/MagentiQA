@@ -4,7 +4,7 @@ const db = require('../lib/db');
 const { audit } = require('../lib/audit');
 const { requireAuth, requireRole } = require('../lib/auth');
 const { versionUnitStats } = require('../lib/rollup');
-const { deleteVersionCascade } = require('../lib/cascade');
+const { deleteVersionCascade, removeFiles } = require('../lib/cascade');
 const { DEFAULT_SETUP_TEXT } = require('../lib/setups');
 
 /**
@@ -21,6 +21,7 @@ function statusCounts(versionId) {
     inProgress: u.inProgress,
     blocked:    u.blocked,
     notStarted: u.notStarted,
+    na:         u.na,
   };
 }
 
@@ -55,15 +56,19 @@ router.get('/:id', requireAuth, (req, res) => {
 router.put('/:id', requireAuth, (req, res) => {
   const before = db.projects.findById(req.params.id);
   if (!before) return res.status(404).json({ error: 'Not found' });
+  const patch = {};
+  for (const key of ['name', 'type', 'description', 'status', 'gitRepo', 'gitBranch']) {
+    if (req.body[key] !== undefined) patch[key] = req.body[key];
+  }
   // A rename must stay unique across projects (and non-empty).
-  if (req.body.name !== undefined) {
-    const name = String(req.body.name).trim();
+  if (patch.name !== undefined) {
+    const name = String(patch.name).trim();
     if (!name) return res.status(400).json({ error: 'Project name cannot be empty' });
     const clash = db.projects.findOne({ name });
     if (clash && clash.id !== req.params.id) return res.status(409).json({ error: 'Project name taken' });
-    req.body.name = name;
+    patch.name = name;
   }
-  const updated = db.projects.update(req.params.id, req.body);
+  const updated = db.projects.update(req.params.id, patch);
   audit(req.user.id, 'UPDATE', 'projects', req.params.id, before, updated, req);
   res.json(updated);
 });
@@ -73,10 +78,12 @@ router.delete('/:id', requireAuth, requireRole('ADMIN'), (req, res) => {
   if (!before) return res.status(404).json({ error: 'Not found' });
 
   // Cascade: project → versions (+ their version-tests, runs, approvals, sign-offs)
+  const files = [];
   db.transaction(() => {
-    for (const version of db.versions.findAll({ projectId: req.params.id })) deleteVersionCascade(version.id);
+    for (const version of db.versions.findAll({ projectId: req.params.id })) deleteVersionCascade(version.id, files);
     db.projects.delete(req.params.id);
   });
+  removeFiles(files);   // only after the transaction committed
 
   audit(req.user.id, 'DELETE', 'projects', req.params.id, before, null, req);
   res.json({ ok: true });
@@ -153,15 +160,19 @@ router.get('/:projectId/versions/:versionId', requireAuth, (req, res) => {
 router.put('/:projectId/versions/:versionId', requireAuth, (req, res) => {
   const before = db.versions.findById(req.params.versionId);
   if (!before) return res.status(404).json({ error: 'Not found' });
+  const patch = {};
+  for (const key of ['name', 'status', 'defaultSetup']) {
+    if (req.body[key] !== undefined) patch[key] = req.body[key];
+  }
   // A rename must stay unique within the project (and non-empty).
-  if (req.body.name !== undefined) {
-    const name = String(req.body.name).trim();
+  if (patch.name !== undefined) {
+    const name = String(patch.name).trim();
     if (!name) return res.status(400).json({ error: 'Version name cannot be empty' });
     const clash = db.versions.findOne({ projectId: before.projectId, name });
     if (clash && clash.id !== req.params.versionId) return res.status(409).json({ error: 'Version name taken' });
-    req.body.name = name;
+    patch.name = name;
   }
-  const updated = db.versions.update(req.params.versionId, req.body);
+  const updated = db.versions.update(req.params.versionId, patch);
   audit(req.user.id, 'UPDATE', 'versions', req.params.versionId, before, updated, req);
   res.json(updated);
 });

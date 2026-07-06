@@ -10,11 +10,12 @@
 // Status → display priority for the "needs attention first" ordering.
 // Default ("All" filter) ordering: in-progress first, then not started, blocked,
 // failed, partial, passed.
-const DASH_PRIORITY = { IN_PROGRESS: 0, NOT_STARTED: 1, BLOCKED: 2, FAILED: 3, PARTIAL: 4, PASSED: 5 };
+const DASH_PRIORITY = { IN_PROGRESS: 0, NOT_STARTED: 1, BLOCKED: 2, FAILED: 3, PARTIAL: 4, NOT_APPLICABLE: 5, PASSED: 6 };
 const DASH_VERIF_CAP = 12;
 const DASH_STATUS_LABELS = {
   PASSED: 'passed', FAILED: 'failed', PARTIAL: 'partial',
   IN_PROGRESS: 'in progress', BLOCKED: 'blocked', NOT_STARTED: 'not started',
+  NOT_APPLICABLE: 'not applicable',
 };
 
 // State shared with the filter + table helpers below.
@@ -37,12 +38,19 @@ function saveDashCtx(projectId, versionId) {
   catch { /* storage unavailable / quota — ignore */ }
 }
 
+// Render-generation token: rapid project/version switching fires overlapping
+// renders; only the LATEST may touch the DOM and persist its context, or a slow
+// older response silently reverts the user's selection.
+let _dashGen = 0;
+
 async function renderDashboard(params = {}) {
   const el = document.getElementById('page-dashboard');
   el.innerHTML = skeletonPage();
+  const gen = ++_dashGen;
 
   try {
     const projects = await API.projects.list();
+    if (gen !== _dashGen) return;
 
     if (projects.length === 0) {
       el.innerHTML = `
@@ -57,12 +65,12 @@ async function renderDashboard(params = {}) {
       return;
     }
 
-    // Build the version set across all projects.
-    let allVersions = [];
-    for (const p of projects) {
-      const versions = await API.projects.versions(p.id);
-      allVersions.push(...versions.map(v => ({ ...v, projectName: p.name })));
-    }
+    // Build the version set across all projects — in parallel, not serially.
+    const versionLists = await Promise.all(projects.map(p =>
+      API.projects.versions(p.id).then(vs => vs.map(v => ({ ...v, projectName: p.name }))).catch(() => [])
+    ));
+    if (gen !== _dashGen) return;
+    const allVersions = versionLists.flat();
 
     // Resolve the selected project, then the version within it. Explicit params
     // (deep link, project/version dropdowns) win; otherwise restore the last
@@ -103,6 +111,7 @@ async function renderDashboard(params = {}) {
         API.approvals({ status: 'PENDING' }).catch(() => []),
       ]);
     }
+    if (gen !== _dashGen) return;   // a newer render superseded this one
 
     // Scope pending approvals to this version (legacy per-verification rows are
     // matched by their versionTestId).
@@ -213,15 +222,24 @@ function dashGreeting() {
   return `${part}, ${first}`;
 }
 
-// Counts audit entries newer than this user's previous visit, then records now.
+// Counts audit entries newer than this user's previous visit. The visit stamp is
+// written once per app session — switching version/project re-renders the
+// dashboard, and stamping on every render made the counter always read zero on a
+// second look.
+let _dashPrevVisit = null;
+let _dashVisitStamped = false;
+
 function dashSinceLastVisit(activity) {
   const uid = currentUser?.id || 'anon';
   const key = `mq:dash:lastVisit:${uid}`;
   const role = typeof roleLabel === 'function' ? roleLabel(currentUser?.role) : (currentUser?.role || '');
   const suffix = role ? ` · ${esc(role)}` : '';
-  let prev = null;
-  try { prev = localStorage.getItem(key); } catch {}
-  try { localStorage.setItem(key, new Date().toISOString()); } catch {}
+  if (!_dashVisitStamped) {
+    try { _dashPrevVisit = localStorage.getItem(key); } catch {}
+    try { localStorage.setItem(key, new Date().toISOString()); } catch {}
+    _dashVisitStamped = true;
+  }
+  const prev = _dashPrevVisit;
 
   if (!prev) return `Your verification command center${suffix}`;
   const cut = new Date(prev).getTime();
@@ -306,7 +324,7 @@ function dashWqRow(vt, o) {
   const pct = o.progress && o.progress.total ? Math.round((o.progress.done / o.progress.total) * 100) : 0;
   const progress = o.progress
     ? `<div class="wq-progress"><div class="wq-progress-bar"><span style="width:${pct}%"></span></div><span class="wq-progress-label">${o.progress.done}/${o.progress.total} ${esc(o.progress.unit || '')}</span></div>`
-    : (vt.lastExecutedAt ? `<span class="wq-meta">last run ${relTime(vt.lastExecutedAt)}</span>` : '');
+    : (vt.lastExecutedAt ? `<span class="wq-meta">last run ${relTimeTitled(vt.lastExecutedAt)}</span>` : '');
   const secondary = o.secondary ? `<button class="btn-ghost btn-sm" onclick="${o.secondary.onclick}">${esc(o.secondary.label)}</button>` : '';
   return `
     <div class="wq-item wq-${o.kind}">
@@ -332,7 +350,7 @@ function dashWqApprovalRow(a) {
         <div class="wq-title-row">
           <span class="clickable-title" onclick="navigate('approvals')">${esc(a.label || a.testTitle || 'Version approval')}</span>
         </div>
-        <span class="wq-meta">requested ${relTime(a.createdAt)}${a.requesterName ? ` · ${esc(a.requesterName)}` : ''}</span>
+        <span class="wq-meta">requested ${relTimeTitled(a.createdAt)}${a.requesterName ? ` · ${esc(a.requesterName)}` : ''}</span>
       </div>
       <div class="wq-actions"><button class="btn-secondary btn-sm" onclick="navigate('approvals')">Review</button></div>
     </div>`;
@@ -348,7 +366,7 @@ function dashWqRecentRow(r) {
           <span class="mono wq-id">${esc(r.testId || '—')}</span>
           <span class="clickable-title" onclick="${go}">${esc(r.title || 'Verification')}</span>
         </div>
-        <span class="wq-meta">opened ${relTime(r.at)}</span>
+        <span class="wq-meta">opened ${relTimeTitled(r.at)}</span>
       </div>
       <div class="wq-actions"><button class="btn-ghost btn-sm" onclick="${go}">Open</button></div>
     </div>`;
@@ -412,6 +430,7 @@ function dashStatStripHtml(s) {
       ${chip('Blocked', s.blocked ?? 0, 'BLOCKED', 'blocked')}
       ${chip('Failed', s.failed ?? 0, 'FAILED', 'fail')}
       ${chip('Partial', s.partial ?? 0, 'PARTIAL', 'warn')}
+      ${s.na ? chip('N/A', s.na, 'NOT_APPLICABLE', 'neutral') : ''}
       ${chip('Passed', s.passed ?? 0, 'PASSED', 'pass')}
     </div>`;
 }

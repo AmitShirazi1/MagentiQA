@@ -27,6 +27,18 @@ async function seed() {
     console.log('   ✓  Created user: sysadmin / admin123');
   }
 
+  // Login-disabled service account — CI webhook submissions are attributed to it
+  if (!db.users.findOne({ username: 'ci@magentiqa.local' })) {
+    db.users.create({
+      name: 'CI Service',
+      username: 'ci@magentiqa.local',
+      passwordHash: null,
+      role: 'QA_ENGINEER',
+      active: true,
+    });
+    console.log('   ✓  Created service account: ci@magentiqa.local (no login)');
+  }
+
   let project = db.projects.findOne({ name: 'Main Product' });
   if (!project) {
     project = db.projects.create({

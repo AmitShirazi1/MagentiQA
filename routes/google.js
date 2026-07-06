@@ -22,6 +22,7 @@ const google = require('../lib/google');
 const db = require('../lib/db');
 const { parseGoogleDoc } = require('../lib/parsers/gdoc');
 const { parseDocxTest }  = require('../lib/parsers/docx');
+const { parseMarkdownTest } = require('../lib/parsers/markdown');
 const { parseXlsxTracker } = require('../lib/parsers/xlsx');
 const { trackerBaseName, docBaseName } = require('../lib/parsers/tracker-link');
 const { buildVerificationDocx } = require('../lib/verification-doc');
@@ -179,6 +180,12 @@ router.post('/sync', requireAuth, async (req, res) => {
           finally { try { fs.unlinkSync(tmpPath); } catch { /* best effort */ } }
           // Parser falls back to the temp filename for the title — use the real one
           if (parsed.title === `gdrive-${f.id}`) parsed.title = f.name.replace(/\.docx$/i, '');
+        } else if (google.MD_MIMES.includes(f.mimeType)) {
+          // .md stored in Drive — same parser as the folder import
+          const tmpPath = path.join(IMPORT_DIR, `gdrive-${f.id}.md`);
+          await google.downloadFile(f.id, tmpPath);
+          try { parsed = parseMarkdownTest(fs.readFileSync(tmpPath, 'utf-8'), f.name); }
+          finally { try { fs.unlinkSync(tmpPath); } catch { /* best effort */ } }
         } else {
           // Native Google Doc — read structured JSON via the Docs API
           parsed = parseGoogleDoc(await google.getDoc(f.id));
@@ -219,9 +226,12 @@ router.post('/sync', requireAuth, async (req, res) => {
       }
     }
 
-    // Remember the folder for next sync / report upload
-    store.folderId = folderId;
-    google.saveStore(store);
+    // Remember the folder for next sync / report upload. Re-load the store
+    // first: getAccessToken() may have refreshed tokens while we worked, and
+    // saving the stale snapshot would clobber the fresh access token.
+    const freshStore = google.loadStore();
+    freshStore.folderId = folderId;
+    google.saveStore(freshStore);
 
     res.json({ ok: true, folderId, total: docs.length, results });
   } catch (err) {
@@ -248,7 +258,7 @@ router.post('/upload-report', requireAuth, async (req, res) => {
 
     const report = await generateVersionReport(versionId);
     if (report.type !== 'pdf') {
-      return res.status(500).json({ error: 'PDF generation requires Chrome/Chromium installed (got HTML fallback)' });
+      return res.status(500).json({ error: `Could not generate the PDF — ${report.fallbackReason || 'unknown render error'}` });
     }
 
     const uploaded = await google.uploadPdf(folderId, report.path, report.filename);
@@ -261,14 +271,15 @@ router.post('/upload-report', requireAuth, async (req, res) => {
   }
 });
 
-// ── Version export (C): blank verification templates → Drive ──────────────────
+// ── Version export (C): verification templates + trackers → Drive ────────────
 // The inverse of a folder import, and distinct from the (B) PDF report upload:
 // this writes each verification as a clean .docx TEMPLATE (no pass/fail results),
 // its `tags` becoming the nested subfolders (the exact inverse of import's
 // folder→tags rule). Setup-tracked verifications also get their paired "<base>
-// test tracker.xlsx". Files are upserted: an existing same-name file in the same
-// subfolder is updated in place — so re-exporting an unchanged version reproduces
-// the original folder.
+// test tracker.xlsx", whose Status/Tester columns carry THIS version's outcomes
+// (latest execution per setup, falling back to the imported baseline). Files are
+// upserted: an existing same-name file in the same subfolder is updated in place
+// — so re-exporting an unchanged version reproduces the original folder.
 router.post('/export-version', requireAuth, async (req, res) => {
   try {
     const { versionId, folder } = req.body;
@@ -364,7 +375,21 @@ router.post('/export-version', requireAuth, async (req, res) => {
         if (tracked) {
           const meta    = safeParse(t.setupMeta, {});
           const columns = safeParse(t.setupColumns, []);
-          const setups  = loadSetupsLite(t.id);
+          // Status/Tester come from THIS version's latest execution per setup
+          // (same rule as the PDF report), falling back to the stored baseline —
+          // so exporting version A never shows verdicts recorded in version B.
+          const latest = new Map();
+          for (const ex of db.executions.findAll({ versionTestId: vt.id })) {
+            if (!ex.setupId) continue;
+            const cur = latest.get(ex.setupId);
+            if (!cur || (ex.executedAt || '') > (cur.executedAt || '')) latest.set(ex.setupId, ex);
+          }
+          const setups = loadSetupsLite(t.id).map(s => {
+            const ex = latest.get(s.setupId);
+            return ex
+              ? { ...s, status: ex.result, testerName: db.users.findById(ex.executorId)?.name || '' }
+              : s;
+          });
           // An xlsx-only tracker keeps its original filename; otherwise pair with the docx base.
           const trackerRaw = ((xlsxOnly && /\.xlsx$/i.test(src)) ? src : `${docBase} test tracker.xlsx`).toLowerCase();
           const trackerName = uniqueName(parentId, trackerRaw, testId);
@@ -380,8 +405,10 @@ router.post('/export-version', requireAuth, async (req, res) => {
       }
     }
 
-    store.folderId = folderId;
-    google.saveStore(store);
+    // Re-load before saving — getAccessToken() may have refreshed tokens mid-export.
+    const freshStore = google.loadStore();
+    freshStore.folderId = folderId;
+    google.saveStore(freshStore);
     audit(req.user.id, 'EXPORT', 'versions', versionId, null,
       { folderId, created: summary.created, updated: summary.updated, folders: summary.folders }, req);
 

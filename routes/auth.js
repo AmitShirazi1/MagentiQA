@@ -14,14 +14,64 @@ function findValidInvite(token) {
   return invite;
 }
 
+// ── Login throttle ────────────────────────────────────────────────────────────
+// In-memory, per (IP, username): after MAX_FAILS consecutive failures within
+// WINDOW_MS, further attempts are rejected until the window expires. Reset on
+// success. In-process state is acceptable here — the app is a single process.
+const MAX_FAILS = 5;
+const WINDOW_MS = 15 * 60 * 1000;
+const loginFails = new Map(); // key → { count, firstAt }
+
+function throttleKey(req, username) {
+  return `${req.ip || req.socket?.remoteAddress || '?'}|${(username || '').toLowerCase()}`;
+}
+function isThrottled(key) {
+  const rec = loginFails.get(key);
+  if (!rec) return false;
+  if (Date.now() - rec.firstAt > WINDOW_MS) { loginFails.delete(key); return false; }
+  return rec.count >= MAX_FAILS;
+}
+function recordFailure(key) {
+  const rec = loginFails.get(key);
+  if (!rec || Date.now() - rec.firstAt > WINDOW_MS) {
+    loginFails.set(key, { count: 1, firstAt: Date.now() });
+  } else {
+    rec.count++;
+  }
+  // Keep the map from growing unbounded under a spray attack
+  if (loginFails.size > 10000) {
+    for (const [k, r] of loginFails) {
+      if (Date.now() - r.firstAt > WINDOW_MS) loginFails.delete(k);
+    }
+  }
+}
+
+// Promote the session to a fresh id before marking it authenticated, so a
+// session id planted pre-login (fixation) never becomes an authenticated one.
+function establishSession(req, userId, cb) {
+  req.session.regenerate(err => {
+    if (err) return cb(err);
+    req.session.userId = userId;
+    req.session.save(cb);
+  });
+}
+
 // POST /api/auth/login
 router.post('/login', async (req, res) => {
+  const { username, password } = req.body;
+  const key = throttleKey(req, username);
+  if (isThrottled(key)) {
+    return res.status(429).json({ error: 'Too many failed attempts — try again in a few minutes' });
+  }
   try {
-    const { username, password } = req.body;
-    const user = await loginUser(username, password, req);
-    req.session.userId = user.id;
-    res.json({ ok: true, user });
+    const user = await loginUser(username, password);
+    loginFails.delete(key);
+    establishSession(req, user.id, err => {
+      if (err) return res.status(500).json({ error: 'Could not establish session' });
+      res.json({ ok: true, user });
+    });
   } catch (err) {
+    recordFailure(key);
     res.status(401).json({ error: err.message });
   }
 });
@@ -51,8 +101,10 @@ router.post('/invite/:token/accept', async (req, res) => {
     audit(user.id, 'CREATE', 'users', user.id, null,
       { username: user.username, role: user.role, via: 'invite' }, req);
 
-    req.session.userId = user.id;
-    res.json({ ok: true, user });
+    establishSession(req, user.id, err => {
+      if (err) return res.status(500).json({ error: 'Could not establish session' });
+      res.json({ ok: true, user });
+    });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -60,8 +112,10 @@ router.post('/invite/:token/accept', async (req, res) => {
 
 // POST /api/auth/logout
 router.post('/logout', (req, res) => {
-  req.session.destroy();
-  res.json({ ok: true });
+  req.session.destroy(() => {
+    res.clearCookie('connect.sid');
+    res.json({ ok: true });
+  });
 });
 
 // POST /api/auth/password — self-service password change (authenticated).

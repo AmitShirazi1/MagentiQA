@@ -28,6 +28,13 @@ const upload = multer({
 
 // ── Import ────────────────────────────────────────────────────────────────────
 
+// Multer wrote an uploaded file into storage/imports/ — remove it once parsed
+// (the parsed content is what we keep; the raw upload would otherwise pile up).
+function discardUpload(file) {
+  if (!file) return;
+  try { fs.unlinkSync(file.path); } catch { /* already gone */ }
+}
+
 // POST /api/import/preview — parse one file and return structured preview (no save)
 router.post('/import/preview', requireAuth, upload.single('file'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
@@ -42,6 +49,7 @@ router.post('/import/preview', requireAuth, upload.single('file'), async (req, r
       const tracker = await parseXlsxTracker(filePath);
       const title = trackerBaseName(req.file.originalname) || tracker.name || 'Setup Tracker';
       const parsed = trackerToParsed(title, tracker);
+      parsed.sourceFile = req.file.originalname;
       return res.json({ ok: true, parsed, kind: 'tracker', filename: req.file.originalname });
     }
 
@@ -54,9 +62,12 @@ router.post('/import/preview', requireAuth, upload.single('file'), async (req, r
     } else {
       return res.status(400).json({ error: 'Unsupported format. Use .docx, .md or .xlsx' });
     }
+    parsed.sourceFile = req.file.originalname;
     res.json({ ok: true, parsed, filename: req.file.originalname });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  } finally {
+    discardUpload(req.file);
   }
 });
 
@@ -158,6 +169,7 @@ router.post('/import/folder', requireAuth, upload.array('files', 500), async (re
     }
   }
 
+  for (const file of req.files) discardUpload(file);
   res.json({ ok: true, results });
 });
 
@@ -167,10 +179,32 @@ router.post('/import/folder', requireAuth, upload.array('files', 500), async (re
  * a paired/standalone tracker promotes the test to SETUP_TRACKED and writes its
  * setups (replace-on-save). Returns { test, wasUpdated }.
  */
+/**
+ * Upsert target: exact title match first (indexed), then case-insensitive — a
+ * standalone tracker's title is title-cased from its filename, which must still
+ * find the docx-derived verification "All resolutions".
+ */
+function findTestByTitle(title) {
+  const exact = db.tests.findOne({ title });
+  if (exact) return exact;
+  const lower = (title || '').toLowerCase();
+  return db.tests.findAll().find(t => (t.title || '').toLowerCase() === lower) || null;
+}
+
 function persistParsedTest(parsed, versionId, req) {
   const tracker = parsed.tracker || null;       // { columns, idColumn, statusColumn, testerColumn, setups }
   const isTracked = !!tracker || parsed.type === 'SETUP_TRACKED';
-  const existing = db.tests.findOne({ title: parsed.title });
+  const existing = findTestByTitle(parsed.title);
+
+  // Never let a tracker that parsed to nothing (unrecognised header row, wrong
+  // sheet) silently destroy a verification's existing setups on re-import.
+  if (tracker && existing && !(tracker.setups || []).length) {
+    const existingSetups = db.setups.count({ testId: existing.id });
+    if (existingSetups > 0) {
+      throw new Error(`Tracker for "${parsed.title}" parsed to 0 setups — refusing to replace the ` +
+        `${existingSetups} existing setup(s). Check the tracker's header row (a "Test ID" column is expected).`);
+    }
+  }
 
   // Tracker schema fields are written only when a tracker is present, so
   // re-importing a docx without its xlsx never downgrades a tracked test.
@@ -187,7 +221,9 @@ function persistParsedTest(parsed, versionId, req) {
   if (existing) {
     test = db.tests.update(existing.id, {
       path:           parsed.path          || existing.path,
-      tags:           JSON.stringify(parsed.tags || []),
+      // Like every other field: only replace tags when the import actually
+      // carries some — a docx re-import (docx has no tags) must not erase them.
+      tags:           (parsed.tags || []).length ? JSON.stringify(parsed.tags) : (existing.tags || '[]'),
       description:    parsed.description   || existing.description,
       preconditions:  parsed.preconditions || existing.preconditions,
       configuration:  parsed.configuration || existing.configuration,
@@ -243,6 +279,9 @@ function persistParsedTest(parsed, versionId, req) {
 router.post('/import/save', requireAuth, async (req, res) => {
   const { parsed, versionId } = req.body;
   if (!parsed) return res.status(400).json({ error: 'parsed data required' });
+  if (versionId && !db.versions.findById(versionId)) {
+    return res.status(400).json({ error: 'Target version not found' });
+  }
 
   try {
     const { test, wasUpdated } = persistParsedTest(parsed, versionId, req);
@@ -257,6 +296,9 @@ router.post('/import/save', requireAuth, async (req, res) => {
 router.post('/import/save-batch', requireAuth, async (req, res) => {
   const { items, versionId } = req.body; // items = array of parsed objects
   if (!Array.isArray(items)) return res.status(400).json({ error: 'items array required' });
+  if (versionId && !db.versions.findById(versionId)) {
+    return res.status(400).json({ error: 'Target version not found' });
+  }
 
   const saved = [];
   for (const parsed of items) {
@@ -279,8 +321,10 @@ router.post('/import/save-batch', requireAuth, async (req, res) => {
 
 router.get('/export/report/:versionId', requireAuth, async (req, res) => {
   try {
-    audit(req.user.id, 'EXPORT', 'versions', req.params.versionId, null, { versionId: req.params.versionId }, req);
     const result = await generateVersionReport(req.params.versionId);
+    // Audited only after generation succeeded — the trail must not claim
+    // exports that returned a 500.
+    audit(req.user.id, 'EXPORT', 'versions', req.params.versionId, null, { versionId: req.params.versionId }, req);
     if (result.type === 'pdf') {
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${result.filename}"`);
@@ -305,31 +349,9 @@ router.get('/export/tests', requireAuth, (req, res) => {
   res.json(tests);
 });
 
-router.get('/export/version/:versionId', requireAuth, (req, res) => {
-  const version = db.versions.findById(req.params.versionId);
-  if (!version) return res.status(404).json({ error: 'Not found' });
-
-  const vTests = db.versionTests.findAll({ versionId: version.id });
-  const full = vTests.map(vt => {
-    const test       = db.tests.findById(vt.testDefId);
-    const steps      = db.steps.query({ filter: { testId: vt.testDefId }, sortBy: 'order', sortDir: 'asc' });
-    const executions = db.executions.findAll({ versionTestId: vt.id });
-    const exWithDetails = executions.map(ex => ({
-      ...ex,
-      stepResults: db.stepResults.findAll({ executionId: ex.id }),
-      signatures:  db.signatures.findAll({ executionId: ex.id }),
-      evidence:    db.evidence.findAll({ executionId: ex.id }),
-    }));
-    return { ...vt, test: { ...test, steps }, executions: exWithDetails };
-  });
-
-  res.setHeader('Content-Disposition', `attachment; filename="version-${version.name}-export.json"`);
-  res.json({ version, tests: full, exportedAt: new Date().toISOString() });
-});
-
 // ── Backup ──────────────────────────────────────────────────────────────────
 // Full application "image": consistent DB snapshot + storage + all code, zipped
-// into backups/magentiqa-backup-<timestamp>.zip. Admin-only.
+// into backups/magentiqa-backup_<timestamp>.zip. Admin-only.
 
 // POST /api/backup — create a new backup archive. Optional body { label }
 // appends a validated string to the filename (magentiqa-backup-<label>_<ts>.zip).
@@ -371,11 +393,12 @@ router.get('/backups/:name/download', requireAuth, requireRole('ADMIN'), (req, r
 // ── Audit Trail ───────────────────────────────────────────────────────────────
 
 router.get('/audit', requireAuth, (req, res) => {
-  const { entity, entityId, userId, limit = 200, offset = 0 } = req.query;
+  const { entity, entityId, userId, action, limit = 200, offset = 0 } = req.query;
   const filter = {};
   if (entity)   filter.entity   = entity;
   if (entityId) filter.entityId = entityId;
   if (userId)   filter.userId   = userId;
+  if (action)   filter.action   = action;
 
   const logs = db.auditLogs.query({
     filter,
@@ -537,7 +560,9 @@ router.get('/approvals', requireAuth, (req, res) => {
       return {
         ...a, label, versionName: version?.name, projectName: project?.name,
         requesterName: requester?.name, resolverName: resolver?.name,
-        approverName: resolver?.name || requester?.name,
+        // Only a real resolver counts as the approver — a pending request has
+        // none (the requester must never be displayed as the approver).
+        approverName: resolver?.name || null,
       };
     }
     const approver = db.users.findById(a.approverId);
@@ -571,6 +596,7 @@ router.post('/approvals', requireAuth, (req, res) => {
 
   // Legacy per-verification approval request.
   if (!versionTestId) return res.status(400).json({ error: 'versionTestId required' });
+  if (!db.versionTests.findById(versionTestId)) return res.status(404).json({ error: 'VersionTest not found' });
   const ap = db.approvals.create({ scope: 'TEST', versionTestId, approverId: req.user.id, status: 'PENDING', comment: comment || '' });
   audit(req.user.id, 'CREATE', 'approvals', ap.id, null, ap, req);
   res.status(201).json(ap);
@@ -633,6 +659,7 @@ router.get('/dashboard/:versionId', requireAuth, (req, res) => {
     inProgress:       count('IN_PROGRESS'),
     notStarted:       count('NOT_STARTED'),
     blocked:          count('BLOCKED'),
+    na:               count('NOT_APPLICABLE'),
     pendingApprovals: pendingApprovals.length,
   };
 
@@ -641,18 +668,6 @@ router.get('/dashboard/:versionId', requireAuth, (req, res) => {
     .map(t => ({ ...t, test: db.tests.findById(t.testDefId) }));
 
   res.json({ version, stats, unitStats: versionUnitStats(version.id), failedTests });
-});
-
-// ── Templates ─────────────────────────────────────────────────────────────────
-
-router.get('/templates', requireAuth, (req, res) => {
-  res.json(db.templates.findAll());
-});
-
-router.post('/templates', requireAuth, (req, res) => {
-  const { name, category, structure } = req.body;
-  const tmpl = db.templates.create({ name, category, structure: JSON.stringify(structure || {}) });
-  res.status(201).json(tmpl);
 });
 
 module.exports = router;

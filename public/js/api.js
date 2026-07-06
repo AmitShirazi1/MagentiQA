@@ -1,7 +1,7 @@
 // public/js/api.js — Thin API client for all backend calls
 const API = {
-  async req(method, path, body, isForm = false) {
-    const opts = { method, credentials: 'include' };
+  async req(method, path, body, isForm = false, extra = {}) {
+    const opts = { method, credentials: 'include', ...extra };
     if (body) {
       if (isForm) {
         opts.body = body;
@@ -11,16 +11,23 @@ const API = {
       }
     }
     const res = await fetch('/api' + path, opts);
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    // A proxy 502/504 page isn't JSON — never let the parse error mask the status.
+    let data = null;
+    try { data = await res.json(); } catch { /* non-JSON response */ }
+    if (!res.ok) {
+      // Session expired mid-use: hand the whole app back to the login screen
+      // instead of every click toasting "Not authenticated" forever.
+      if (res.status === 401 && !path.startsWith('/auth/')) window._onSessionExpired?.();
+      throw new Error(data?.error || `HTTP ${res.status}`);
+    }
     return data;
   },
 
-  get:    (path)         => API.req('GET',    path),
-  post:   (path, body)   => API.req('POST',   path, body),
-  put:    (path, body)   => API.req('PUT',    path, body),
-  delete: (path)         => API.req('DELETE', path),
-  upload: (path, form)   => API.req('POST',   path, form, true),
+  get:    (path)              => API.req('GET',    path),
+  post:   (path, body)        => API.req('POST',   path, body),
+  put:    (path, body, extra) => API.req('PUT',    path, body, false, extra),
+  delete: (path)              => API.req('DELETE', path),
+  upload: (path, form)        => API.req('POST',   path, form, true),
 
   // Like upload(), but reports upload byte progress via onProgress(pct 0–100).
   // Uses XMLHttpRequest because fetch() can't observe upload progress.
@@ -37,7 +44,10 @@ const API = {
       let data = {};
       try { data = JSON.parse(xhr.responseText); } catch {}
       if (xhr.status >= 200 && xhr.status < 300) resolve(data);
-      else reject(new Error(data.error || `HTTP ${xhr.status}`));
+      else {
+        if (xhr.status === 401) window._onSessionExpired?.();
+        reject(new Error(data.error || `HTTP ${xhr.status}`));
+      }
     };
     xhr.onerror = () => reject(new Error('Network error during upload'));
     xhr.send(form);
@@ -78,7 +88,6 @@ const API = {
     // version-linked tests
     forVersion:  (vid)         => API.get(`/tests/version/${vid}`),
     addToVersion:(vid, data)   => API.post(`/tests/version/${vid}`, data),
-    updateVT:    (vid, vtid, data) => API.put(`/tests/version/${vid}/${vtid}`, data),
     removeFromVersion: (vid, vtid) => API.delete(`/tests/version/${vid}/${vtid}`),
     resetVT:     (vid, vtid)   => API.post(`/tests/version/${vid}/${vtid}/reset`),
   },
@@ -89,11 +98,12 @@ const API = {
     get:        (id)      => API.get(`/executions/${id}`),
     create:     (data)    => API.post('/executions', data),
     drafts:     (vtId)    => API.get(`/executions/drafts?versionTestId=${vtId}`),
-    saveDraft:  (data)    => API.put('/executions/draft', data),
+    // extra: e.g. { keepalive: true } so a tab-close save survives unload
+    saveDraft:  (data, extra) => API.put('/executions/draft', data, extra),
     sign:       (id, meaning) => API.post(`/executions/${id}/sign`, { meaning }),
-    bulkSign:   (ids, meaning) => API.post('/executions/bulk-sign', { executionIds: ids, meaning }),
     verify:     (id)      => API.get(`/executions/${id}/verify`),
     evidence:   (id)      => API.get(`/executions/${id}/evidence`),
+    evidenceDownloadUrl: (eid, evid) => `/api/executions/${eid}/evidence/${evid}/download`,
     uploadEvidence: (id, formData) => API.upload(`/executions/${id}/evidence`, formData),
     deleteEvidence: (eid, evid)  => API.delete(`/executions/${eid}/evidence/${evid}`),
   },
@@ -109,17 +119,13 @@ const API = {
   reactivateUser: (id)      => API.post(`/users/${id}/reactivate`),
   adminResetPassword: (id, pw) => API.post(`/users/${id}/reset-password`, { newPassword: pw }),
   approvals: (params = {})  => API.get('/approvals' + toQuery(params)),
-  createApproval: (data)    => API.post('/approvals', data),
   requestVersionApproval: (versionId, comment) => API.post('/approvals', { scope: 'VERSION', versionId, comment }),
   updateApproval: (id, data) => API.put(`/approvals/${id}`, data),
   dashboard: (vid)          => API.get(`/dashboard/${vid}`),
-  templates: ()             => API.get('/templates'),
-  importPreview:   (form) => API.upload('/import/preview', form),
   importSave:      (data) => API.post('/import/save', data),
   importSaveBatch: (data) => API.post('/import/save-batch', data),
   exportReport:  (vid)      => `/api/export/report/${vid}`,   // (A) download PDF report (results + approvals)
   exportTests:   ()         => '/api/export/tests',
-  exportVersion: (vid)      => `/api/export/version/${vid}`,
 
   // Backup (admin)
   createBackup:    (label)  => API.post('/backup', label ? { label } : {}),

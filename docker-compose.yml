@@ -19,8 +19,15 @@ services:
     # owned by your user (not root).
     user: "1000:1000"
 
+    # Forward SIGTERM properly to the Node process (PID 1) so `docker compose
+    # stop` shuts down gracefully (WAL checkpoint) instead of a 10s SIGKILL.
+    init: true
+
     # Publish on all interfaces so other machines on the LAN can connect. To keep
     # it private to this PC instead, change to "127.0.0.1:3000:3000".
+    # NOTE: the container listens on the PORT from .env (default 3000) — if you
+    # change PORT there, update the right-hand side here to match, or the
+    # container becomes unreachable.
     ports:
       - "3000:3000"
 

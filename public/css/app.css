@@ -1459,6 +1459,9 @@ input.invalid:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fail) 18%, 
 .ml-auto { margin-left: auto; }
 .text-muted { color: var(--text-muted); font-size: 12px; }
 .text-secondary { color: var(--text-secondary); }
+.text-fail { color: var(--fail); }
+/* Execution autosave indicator (exec header) */
+.draft-status { white-space: nowrap; }
 .text-sm { font-size: 12px; }
 .text-mono { font-family: var(--font-mono); }
 .bold { font-weight: 600; }

@@ -34,10 +34,13 @@ async function renderApprovals(params = {}) {
               <tbody>
                 ${approvals.map(a => `
                   <tr>
-                    <td><span class="bold">${esc(a.label || a.testTitle || '—')}</span>${a.scope === 'VERSION' ? ' <span class="tag">version</span>' : ''}</td>
+                    <td>
+                      <span class="bold">${esc(a.label || a.testTitle || '—')}</span>${a.scope === 'VERSION' ? ' <span class="tag">version</span>' : ''}
+                      ${a.requesterName ? `<div class="t-meta">Requested by ${esc(a.requesterName)}</div>` : ''}
+                    </td>
                     <td>${esc(a.approverName || '—')}</td>
                     <td data-sort="${esc(a.status)}">${badge(a.status)}</td>
-                    <td class="t-meta" data-sort="${a.createdAt || ''}">${relTime(a.createdAt)}</td>
+                    <td class="t-meta" data-sort="${a.createdAt || ''}">${relTimeTitled(a.createdAt)}</td>
                     <td class="text-sm text-secondary">${esc(trunc(a.comment || '—', 40))}</td>
                     <td>
                       ${a.status === 'PENDING' && ['ADMIN', 'APPROVER'].includes(currentUser?.role) ? `
@@ -71,6 +74,12 @@ async function resolveApproval(id, status) {
       </div>`);
     return;
   }
+  // Approving is the legally meaningful act on this platform: it applies an
+  // immutable electronic signature. Never let it happen on a single stray click.
+  const ok = await confirmDialog('Approve and sign?',
+    'Approving records your APPROVED electronic signature on this item as a permanent part of the quality record. This cannot be undone.',
+    { confirmLabel: 'Approve & sign', danger: false });
+  if (!ok) return;
   await submitApprovalResolution(id, status);
 }
 

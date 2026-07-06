@@ -5,7 +5,7 @@ const { audit } = require('../lib/audit');
 const { requireAuth, requireRole } = require('../lib/auth');
 const { saveSetups } = require('../lib/setups');
 const { setupRollup, effectiveStatus, versionTestUnits } = require('../lib/rollup');
-const { deleteVersionTestCascade, resetVersionTestExecutions } = require('../lib/cascade');
+const { deleteVersionTestCascade, resetVersionTestExecutions, removeFiles } = require('../lib/cascade');
 const { autoRequestIfComplete } = require('../lib/approvals');
 const { v4: uuidv4 } = require('uuid');
 
@@ -124,12 +124,21 @@ router.post('/', requireAuth, (req, res) => {
   res.status(201).json({ ...decorateTest(test), steps: savedSteps });
 });
 
+// Fields a client may write on a test definition. Everything else (testId,
+// type, execTimeSamples, avgExecutionMs, createdAt, …) is server-managed.
+const TEST_WRITABLE = ['title', 'path', 'description', 'objective', 'preconditions',
+                       'setup', 'configuration', 'files', 'notes', 'sourceFile'];
+
 // PUT /api/tests/:id
 router.put('/:id', requireAuth, (req, res) => {
   const before = db.tests.findById(req.params.id);
   if (!before) return res.status(404).json({ error: 'Not found' });
 
-  const { steps, tags, configurations, setupColumns, setupMeta, setups, type, ...fields } = req.body;
+  const { steps, tags, configurations, setupColumns, setupMeta, setups, type } = req.body;
+  const fields = {};
+  for (const key of TEST_WRITABLE) {
+    if (req.body[key] !== undefined) fields[key] = req.body[key];
+  }
   if (configurations && !fields.configuration) fields.configuration = configurations;
 
   // Keep the type unless explicitly changed (conversion goes through /convert).
@@ -160,17 +169,21 @@ router.put('/:id', requireAuth, (req, res) => {
   res.json({ ...decorateTest(updated), steps: savedSteps });
 });
 
-router.delete('/:id', requireAuth, requireRole('ADMIN', 'QA_ENGINEER', 'APPROVER'), (req, res) => {
+// Destroys signed execution history everywhere the definition is linked — same
+// authority as reset/unlink: ADMIN or QA_ENGINEER.
+router.delete('/:id', requireAuth, requireRole('ADMIN', 'QA_ENGINEER'), (req, res) => {
   const before = db.tests.findById(req.params.id);
   if (!before) return res.status(404).json({ error: 'Not found' });
+  const files = [];
   db.transaction(() => {
     // Unlink from every version (and drop those runs) so no ghost version-test
     // rows are left pointing at a now-deleted definition.
-    db.versionTests.findAll({ testDefId: req.params.id }).forEach(vt => deleteVersionTestCascade(vt.id));
+    db.versionTests.findAll({ testDefId: req.params.id }).forEach(vt => deleteVersionTestCascade(vt.id, files));
     db.steps.findAll({ testId: req.params.id }).forEach(s => db.steps.delete(s.id));
     db.setups.findAll({ testId: req.params.id }).forEach(s => db.setups.delete(s.id));
     db.tests.delete(req.params.id);
   });
+  removeFiles(files);   // only after the transaction committed
   audit(req.user.id, 'DELETE', 'tests', req.params.id, before, null, req);
   res.json({ ok: true });
 });
@@ -265,7 +278,11 @@ router.get('/version/:versionId', requireAuth, (req, res) => {
       const draft = draftBySetup.get(u.setupId || null);
       const signed = u.setupId ? u.execution : lastExec;
       let execMs = null;
-      if (draft && (draft.accumulatedMs || 0) > 0) execMs = draft.accumulatedMs;
+      // A draft's banked time only shows once the run has actual step marks —
+      // otherwise merely opening a setup would display an "Execution time" on a
+      // unit that still reads Not Started.
+      const draftHasMarks = (draft?.stepResults || []).some(r => r.result);
+      if (draft && draftHasMarks && (draft.accumulatedMs || 0) > 0) execMs = draft.accumulatedMs;
       else if (signed && signed.durationMs != null) execMs = signed.durationMs;
       return {
         setupId: u.setupId,
@@ -310,11 +327,17 @@ router.post('/version/:versionId', requireAuth, (req, res) => {
   res.status(201).json(vt);
 });
 
-// PUT /api/tests/version/:versionId/:vtId
+// PUT /api/tests/version/:versionId/:vtId — only link metadata is writable.
+// `status` in particular is derived from signed executions and must never be
+// set directly (it would fabricate a verdict with no run behind it).
 router.put('/version/:versionId/:vtId', requireAuth, (req, res) => {
   const before = db.versionTests.findById(req.params.vtId);
   if (!before) return res.status(404).json({ error: 'Not found' });
-  const updated = db.versionTests.update(req.params.vtId, req.body);
+  const patch = {};
+  for (const key of ['configurations', 'assignedTo']) {
+    if (req.body[key] !== undefined) patch[key] = req.body[key];
+  }
+  const updated = db.versionTests.update(req.params.vtId, patch);
   audit(req.user.id, 'UPDATE', 'versionTests', req.params.vtId, before, updated, req);
   res.json(updated);
 });
@@ -327,10 +350,12 @@ router.post('/version/:versionId/:vtId/reset', requireAuth, requireRole('ADMIN',
   if (!before) return res.status(404).json({ error: 'Not found' });
 
   let counts;
+  const files = [];
   db.transaction(() => {
-    counts = resetVersionTestExecutions(req.params.vtId);
+    counts = resetVersionTestExecutions(req.params.vtId, files);
     db.versionTests.update(req.params.vtId, { status: 'NOT_STARTED', workflowState: 'DRAFT' });
   });
+  removeFiles(files);   // only after the transaction committed
   // Coverage just dropped — withdraw any auto-requested version sign-off that no
   // longer reflects 100% completion.
   autoRequestIfComplete(before.versionId, req.user.id, req);
@@ -339,13 +364,16 @@ router.post('/version/:versionId/:vtId/reset', requireAuth, requireRole('ADMIN',
   res.json({ ok: true, ...counts });
 });
 
-// DELETE /api/tests/version/:versionId/:vtId
-router.delete('/version/:versionId/:vtId', requireAuth, (req, res) => {
+// DELETE /api/tests/version/:versionId/:vtId — unlinking destroys this link's
+// signed history, so it carries the same role guard as reset.
+router.delete('/version/:versionId/:vtId', requireAuth, requireRole('ADMIN', 'QA_ENGINEER'), (req, res) => {
   const before = db.versionTests.findById(req.params.vtId);
   if (!before) return res.status(404).json({ error: 'Not found' });
   // Unlinking also drops this link's executions, signatures, evidence, drafts
   // and approvals — otherwise they'd be orphaned.
-  db.transaction(() => deleteVersionTestCascade(req.params.vtId));
+  const files = [];
+  db.transaction(() => deleteVersionTestCascade(req.params.vtId, files));
+  removeFiles(files);   // only after the transaction committed
   audit(req.user.id, 'DELETE', 'versionTests', req.params.vtId, before, null, req);
   res.json({ ok: true });
 });

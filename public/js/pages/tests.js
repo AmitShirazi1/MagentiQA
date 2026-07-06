@@ -22,8 +22,17 @@ function statusBadgeWithCount(vt) {
 // (PASSED / FAILED / BLOCKED / IN_PROGRESS / NOT_STARTED — no PARTIAL at the unit
 // level; PARTIAL survives only as a setup-tracked verification's rolled-up badge).
 function unitKey(status) {
-  return ['PASSED', 'FAILED', 'BLOCKED', 'IN_PROGRESS'].includes(status) ? status : 'NOT_STARTED';
+  return ['PASSED', 'FAILED', 'BLOCKED', 'IN_PROGRESS', 'NOT_APPLICABLE'].includes(status) ? status : 'NOT_STARTED';
 }
+
+// Semantic sort rank for the Status column — parents sort by their rollup
+// status and setup rows by their unit status, so a shared numeric scale keeps
+// the two vocabularies from interleaving alphabetically.
+const STATUS_RANK = {
+  NOT_STARTED: 0, IN_PROGRESS: 1, BLOCKED: 2, FAILED: 3,
+  PARTIAL: 4, NOT_APPLICABLE: 5, PASSED: 6,
+};
+function statusRank(status) { return STATUS_RANK[status] ?? 0; }
 // A verification's units as sent by the API (fallback: treat as a single unit).
 function vtUnits(vt) {
   return Array.isArray(vt.units) && vt.units.length
@@ -58,12 +67,13 @@ function setupDetailFrom(data) {
 
 // Execute button whose label tracks the status; a setupId deep-links to that setup.
 function vdExecBtn(vt, versionId, projectId, status, setupId) {
-  const extra = setupId ? `,setupId:'${esc(setupId)}'` : '';
+  const extra = setupId ? `,setupId:'${escJs(setupId)}'` : '';
   return `<button class="btn-secondary btn-sm" onclick="navigate('test-execute',{versionTestId:'${vt.id}',versionId:'${versionId}',projectId:'${projectId}'${extra}})">${ICONS.play} ${execActionLabel(status)}</button>`;
 }
 // Verification-level manage actions (reset / unlink) — never per-setup.
 function vdManageBtns(vt, versionId, projectId, started) {
-  const title = esc(vt.test?.title || '');
+  // escJs, not esc: the title lands inside a single-quoted JS argument.
+  const title = escJs(vt.test?.title || '');
   return `${started ? `<button class="icon-btn" title="Reset to Not Started (deletes this version's executions)" aria-label="Reset verification to Not Started" onclick="resetVerification('${projectId}','${versionId}','${vt.id}','${title}')">${ICONS.reset}</button>` : ''}
     <button class="icon-btn" title="Unlink from this version" aria-label="Unlink verification from this version" onclick="unlinkVerification('${projectId}','${versionId}','${vt.id}','${title}')">${ICONS.unlink}</button>`;
 }
@@ -75,6 +85,22 @@ function vdRowsFor(vt, versionId, projectId) {
   const tags = (vt.test?.tags || []).slice(0, 3).map(t => `<span class="tag">${esc(t)}</span>`).join(' ');
   const titleLink = `<span class="clickable-title" onclick="openTestContentModal('${vt.id}','${versionId}')">${esc(vt.test?.title || '—')}</span>`;
 
+  // A setup-tracked verification with no setups has no executable units — show a
+  // clear warning row (executing it would record a run that never shows anywhere).
+  if (vt.test?.type === 'SETUP_TRACKED' && !(vt.units || []).length) {
+    return `
+      <tr class="vd-top vd-leaf" data-vt="${vt.id}" data-status="NOT_STARTED">
+        <td class="mono">${esc(vt.test?.testId || '—')}</td>
+        <td class="vd-title" title="${esc(vt.test?.title || '')}">${titleLink}</td>
+        <td><div class="vd-actions">
+          <button class="btn-secondary btn-sm" onclick="openEditTestModal('${vt.test?.id}')">${ICONS.edit} Add setups</button>
+          ${vdManageBtns(vt, versionId, projectId, false)}
+        </div></td>
+        <td>${tags}</td>
+        <td colspan="3"><span class="text-muted text-sm">${ICONS.alert} No setups defined — add setups to make this verification executable</span></td>
+      </tr>`;
+  }
+
   if (!vtIsTracked(vt)) {
     const st = units[0].status;
     const started = unitKey(st) !== 'NOT_STARTED';
@@ -84,8 +110,8 @@ function vdRowsFor(vt, versionId, projectId) {
         <td class="vd-title" title="${esc(vt.test?.title || '')}">${titleLink}</td>
         <td><div class="vd-actions">${vdExecBtn(vt, versionId, projectId, st, null)} ${vdManageBtns(vt, versionId, projectId, started)}</div></td>
         <td>${tags}</td>
-        <td data-sort="${unitKey(st)}">${badge(st)}</td>
-        <td class="t-meta" data-sort="${vt.lastExecutedAt || ''}">${relTime(vt.lastExecutedAt)}</td>
+        <td data-sort="${statusRank(unitKey(st))}">${badge(st)}</td>
+        <td class="t-meta" data-sort="${vt.lastExecutedAt || ''}">${relTimeTitled(vt.lastExecutedAt)}</td>
         <td class="t-meta tabular" data-sort="${units[0].execMs ?? -1}">${fmtExecTime(units[0].execMs)}</td>
       </tr>`;
   }
@@ -101,8 +127,8 @@ function vdRowsFor(vt, versionId, projectId) {
         <td class="vd-title" title="${esc(vt.test?.title || '')}">${titleLink}</td>
         <td><div class="vd-actions">${vdExecBtn(vt, versionId, projectId, vt.status, null)} ${vdManageBtns(vt, versionId, projectId, started)}</div></td>
         <td>${tags}</td>
-        <td data-sort="${esc(vt.status || '')}">${statusBadgeWithCount(vt)}</td>
-        <td class="t-meta" data-sort="${vt.lastExecutedAt || ''}">${relTime(vt.lastExecutedAt)}</td>
+        <td data-sort="${statusRank(vt.status)}">${statusBadgeWithCount(vt)}</td>
+        <td class="t-meta" data-sort="${vt.lastExecutedAt || ''}">${relTimeTitled(vt.lastExecutedAt)}</td>
         <td></td>
       </tr>`;
   const kids = units.map(u => {
@@ -113,8 +139,8 @@ function vdRowsFor(vt, versionId, projectId) {
         <td class="vd-setup-detail" title="${esc(detail)}">${detail ? esc(detail) : '<span class="text-muted">—</span>'}</td>
         <td><div class="vd-actions">${vdExecBtn(vt, versionId, projectId, u.status, u.setupId)}</div></td>
         <td>${u.testerName ? `<span class="t-meta">${esc(u.testerName)}</span>` : ''}</td>
-        <td data-sort="${unitKey(u.status)}">${badge(u.status)}</td>
-        <td class="t-meta" data-sort="${u.lastExecutedAt || ''}">${relTime(u.lastExecutedAt)}</td>
+        <td data-sort="${statusRank(unitKey(u.status))}">${badge(u.status)}</td>
+        <td class="t-meta" data-sort="${u.lastExecutedAt || ''}">${relTimeTitled(u.lastExecutedAt)}</td>
         <td class="t-meta tabular" data-sort="${u.execMs ?? -1}">${fmtExecTime(u.execMs)}</td>
       </tr>`;
   }).join('');
@@ -159,6 +185,7 @@ async function renderVersionDetail(params = {}) {
         ${kpiCard('In Progress', version.inProgress, { tone: 'info',    filter: true, status: 'IN_PROGRESS' })}
         ${kpiCard('Blocked', version.blocked || 0,   { tone: 'blocked', filter: true, status: 'BLOCKED' })}
         ${kpiCard('Failed', version.failed,          { tone: 'fail',    filter: true, status: 'FAILED', alert: version.failed > 0 })}
+        ${version.na ? kpiCard('N/A', version.na,    { tone: 'neutral', filter: true, status: 'NOT_APPLICABLE' }) : ''}
         ${kpiCard('Passed', version.passed,          { tone: 'pass',    filter: true, status: 'PASSED' })}
       </div>
       <div class="card mb-16">
@@ -434,6 +461,8 @@ async function openTestContentModal(vtId, versionId) {
       <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;align-items:center">
         ${badge(vt.status)}
         ${(test?.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}
+        ${lastExec ? `<span class="t-meta">Step results from the latest run${lastExec.setupId ? ` (setup <span class="mono">${esc(lastExec.setupId)}</span>)` : ''} · ${relTimeTitled(lastExec.executedAt)}</span>` : ''}
+        ${lastExec?.evidenceCount ? `<a href="#" class="t-meta" onclick="openEvidenceList('${lastExec.id}');return false">${ICONS.download} ${lastExec.evidenceCount} evidence file${lastExec.evidenceCount === 1 ? '' : 's'}</a>` : ''}
       </div>
       ${metaFields}
       ${test?.type === 'SETUP_TRACKED' ? `
@@ -642,6 +671,7 @@ function renderTestTable(tests) {
 }
 
 let _testFilterTimer = null;
+let _testFilterGen = 0;
 function debounceFilterTests() {
   clearTimeout(_testFilterTimer);
   _testFilterTimer = setTimeout(filterTestLibrary, 250);
@@ -652,9 +682,17 @@ async function filterTestLibrary() {
   const path   = document.getElementById('test-path-filter')?.value || '';
   const target = document.getElementById('test-library-table');
   target.innerHTML = skeletonTable(5);
-  const tests = await API.tests.list({ search, path });
-  target.innerHTML = renderTestTable(tests);
-  onVerifSelect();   // selection resets on re-render — refresh the bulk bar
+  // Generation token: while typing, a slow older response must never overwrite
+  // the results of a newer query that already landed.
+  const gen = ++_testFilterGen;
+  try {
+    const tests = await API.tests.list({ search, path });
+    if (gen !== _testFilterGen) return;
+    target.innerHTML = renderTestTable(tests);
+    onVerifSelect();   // selection resets on re-render — refresh the bulk bar
+  } catch (err) {
+    if (gen === _testFilterGen) target.innerHTML = `<div class="form-error">${ICONS.alert} ${esc(err.message)}</div>`;
+  }
 }
 
 // ── Bulk operations (Verifications library) ──────────────────────────────────
@@ -1131,6 +1169,23 @@ function collectSetupData() {
   };
 }
 
+// If the setups editor holds duplicate (or blank) Test IDs the server will
+// silently rename them ("X (2)"), changing the identity that keys drafts and
+// executions — warn before saving so the rename is never a surprise.
+async function confirmSetupIdRenames(collected) {
+  const seen = new Set();
+  const dupes = new Set();
+  for (const s of collected.setups) {
+    const id = (s.setupId || '').trim();
+    if (seen.has(id)) dupes.add(id);
+    seen.add(id);
+  }
+  if (!dupes.size) return true;
+  return confirmDialog('Duplicate setup Test IDs',
+    `These Test IDs appear more than once: ${[...dupes].join(', ')}. Duplicates will be saved with a "(2)" suffix so each setup keeps its own identity. Save anyway?`,
+    { confirmLabel: 'Save', danger: false });
+}
+
 // Convert a verification between STANDARD and SETUP_TRACKED.
 async function convertTest(id, to) {
   if (to === 'STANDARD') {
@@ -1194,6 +1249,7 @@ async function createTest() {
   };
   if (type === 'SETUP_TRACKED') {
     const c = collectSetupData();
+    if (!await confirmSetupIdRenames(c)) return;
     payload.setupColumns = c.columns;
     payload.setupMeta = c.meta;
     payload.setups = c.setups;
@@ -1292,6 +1348,7 @@ async function saveTest(id, isTracked = false) {
   };
   if (isTracked) {
     const c = collectSetupData();
+    if (!await confirmSetupIdRenames(c)) return;
     payload.setupColumns = c.columns;
     payload.setupMeta = c.meta;
     payload.setups = c.setups;
@@ -1373,10 +1430,19 @@ function flushExecTiming() {
 }
 
 // Persist the current setup's draft when the page is hidden (tab close / switch),
-// banking the open segment first. SPA navigation away is covered by navigate()'s
-// leave hook (app.js) and the immediate save on each recorded result.
+// banking the open segment first — with keepalive so the request survives a tab
+// close. Timing then PAUSES (segmentStart = null) so hours spent in a background
+// tab are never banked into the execution-time average; it resumes from the
+// moment the tab becomes visible again. SPA navigation away is covered by
+// navigate()'s leave hook (app.js) and the immediate save on each recorded result.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { flushExecTiming(); saveDraftNow(); }
+  if (document.visibilityState === 'hidden') {
+    flushExecTiming();
+    if (_exec) _exec.segmentStart = null;   // pause while hidden
+    saveDraftNow({ keepalive: true });
+  } else if (_exec && _exec.segmentStart == null) {
+    _exec.segmentStart = Date.now();        // resume on return
+  }
 });
 
 async function renderTestExecute(params = {}) {
@@ -1395,6 +1461,19 @@ async function renderTestExecute(params = {}) {
 
     const test = vt.test;
     const steps = test?.steps || [];
+
+    // A setup-tracked verification with no setups can't be executed — a run would
+    // roll up to NOT_STARTED and never appear anywhere. Send the user to fix it.
+    if (test?.type === 'SETUP_TRACKED' && !(test.setups || []).length) {
+      el.innerHTML = `<div class="page-body">${emptyState('No setups defined yet',
+        'This setup-tracked verification has no setups, so there is nothing to execute. Add its setups first.', {
+          action: { label: 'Add setups', icon: ICONS.edit, onclick: `openEditTestModal('${test.id}')` },
+        })}
+        <div style="text-align:center;margin-top:8px"><a href="#" onclick="navigate('version-detail',{projectId:'${projectId}',versionId:'${versionId}'});return false">${ICONS.arrowL} Back to version</a></div>
+      </div>`;
+      return;
+    }
+
     const execHistory = await API.executions.list(versionTestId);
     // Software version is derived from the version this verification belongs to
     // (not entered by hand) — recorded on the execution for the audit trail.
@@ -1516,13 +1595,41 @@ function draftIsEmpty(p) {
   return (!p.stepResults || p.stepResults.length === 0) && !p.summary && !p.deviations
     && !(p.accumulatedMs > 0);
 }
-async function saveDraftNow() {
+
+// Tracks the in-flight save so signing can wait for it (a save landing after the
+// server deleted the drafts would resurrect the run as a phantom "In progress").
+let _draftInflight = null;
+let _draftFailures = 0;
+
+function setDraftStatus(state) {
+  const el = document.getElementById('draft-status');
+  if (!el) return;
+  const map = {
+    saving: ['Saving…', ''],
+    saved:  ['Autosaved', 'ok'],
+    error:  ['Autosave failed — retrying on next change', 'err'],
+  };
+  const [label, cls] = map[state] || ['', ''];
+  el.textContent = label;
+  el.className = `draft-status text-sm ${cls === 'err' ? 'text-fail' : 'text-muted'}`;
+}
+
+async function saveDraftNow(extra) {
   clearTimeout(_draftTimer);
-  if (!_exec) return;
+  if (!_exec || _exec.signing) return;
   if (!document.getElementById('page-test-execute')?.classList.contains('active')) return;
   const payload = buildDraftPayload();
   if (draftIsEmpty(payload)) return;
-  try { await API.executions.saveDraft(payload); } catch { /* drafts are best-effort */ }
+  setDraftStatus('saving');
+  _draftInflight = API.executions.saveDraft(payload, extra)
+    .then(() => { _draftFailures = 0; setDraftStatus('saved'); })
+    .catch(() => {
+      // Drafts are best-effort, but silent failure isn't: surface it once after
+      // a few consecutive misses (e.g. server down) so work isn't lost unknowingly.
+      setDraftStatus('error');
+      if (++_draftFailures === 3) toast('Autosave is failing — check your connection before leaving this page', 'error');
+    });
+  try { await _draftInflight; } finally { _draftInflight = null; }
 }
 
 // ── Sticky header ─────────────────────────────────────────────────────────────
@@ -1541,6 +1648,7 @@ function execHeaderHtml(test, vt) {
           <div class="exec-tester" title="Software version under verification (from this version)">
             ${ICONS.folder} ${esc(_exec.swVersion)}
           </div>` : ''}
+          <span id="draft-status" class="draft-status text-sm text-muted" aria-live="polite"></span>
           <div class="exec-tester" title="Tester (signs this execution)">
             <span class="user-avatar">${_testerInitials()}</span>${esc(_testerName())}
           </div>
@@ -1825,6 +1933,30 @@ function _evidenceCount() {
   return n;
 }
 
+// Unsent evidence across ALL setups of the open run (files live only in memory
+// until Sign & Submit) — used by the leave guards in app.js and beforeunload.
+function execHasUnsentEvidence() {
+  if (!_exec) return false;
+  for (const state of Object.values(_exec.bySetup)) {
+    if (state.generalEvidence.length) return true;
+    for (const s of Object.values(state.stepState)) if (s.evidence.length) return true;
+  }
+  return false;
+}
+
+function clearAllExecEvidence() {
+  if (!_exec) return;
+  for (const state of Object.values(_exec.bySetup)) {
+    state.generalEvidence = [];
+    for (const s of Object.values(state.stepState)) s.evidence = [];
+  }
+}
+
+// Browser-level guard (tab close / refresh) for the same in-memory files.
+window.addEventListener('beforeunload', (e) => {
+  if (execHasUnsentEvidence()) { e.preventDefault(); e.returnValue = ''; }
+});
+
 // ── General (non-step) evidence — side panel, current setup ───────────────────
 function onGeneralEvidencePick(e) { addGeneralEvidence(e.target.files); }
 function onGeneralEvidenceDrop(e) {
@@ -1920,26 +2052,26 @@ function signBlockedHtml() {
 }
 
 // ── Setup coverage overview (which setups still need performing) ──────────────
-// A setup is "performed" once it has a signed execution in this version (any
-// result); "in progress" only once at least one of its steps has a recorded mark
-// (a bare draft with no marks — e.g. from just opening the setup — is not "in
-// progress"); otherwise "not performed". This mirrors the version view exactly
-// (lib/rollup.js draftMarkStatus): the two must agree on what counts as started.
+// Precedence mirrors the version view exactly (lib/rollup.js versionTestUnits /
+// draftMarkStatus) — the two must agree on every setup's displayed state:
+//   1. live draft marks override everything (a re-execution in progress shows
+//      In progress / Blocked even over an earlier signed result),
+//   2. otherwise the latest signed execution's result,
+//   3. otherwise not performed.
+// A bare draft with no marks (from just opening the setup) counts as nothing.
 // The current session's marks live in bySetup[setupId].stepState, seeded from any
 // saved draft, so draft marks are already reflected here.
 function setupStatus(setupId) {
-  const signed = _exec.execBySetup[setupId];
-  if (signed) return { kind: 'result', value: signed };
   const ss = _exec.bySetup[setupId]?.stepState;
   const results = ss ? Object.values(ss).map(s => s.result).filter(Boolean) : [];
   if (results.length) {
-    // A Blocked step halts the setup, so Blocked wins; an all-Not-Tested setup is
-    // Not Tested. Anything else still in flight reads as In progress. (These can't
-    // be signed, so they never become a finalised execution result.)
+    // Same rule as rollup.js draftMarkStatus: a Blocked mark wins; any other
+    // recorded mark (including Not Tested) reads as a run in progress.
     if (results.includes('BLOCKED')) return { kind: 'result', value: 'BLOCKED' };
-    if (results.every(r => r === 'NOT_TESTED')) return { kind: 'result', value: 'NOT_TESTED' };
     return { kind: 'progress' };
   }
+  const signed = _exec.execBySetup[setupId];
+  if (signed) return { kind: 'result', value: signed };
   return { kind: 'none' };
 }
 
@@ -1969,7 +2101,7 @@ function renderSetupOverview() {
         const tester  = setupTesterName(s);
         return `
           <div class="setup-ov-item${s.setupId === _exec.currentSetupId ? ' current' : ''}"
-               onclick="selectSetup('${esc(s.setupId)}')" title="${esc(s.setupId)} — click to execute">
+               onclick="selectSetup('${escJs(s.setupId)}')" title="${esc(s.setupId)} — click to execute">
             <div class="setup-ov-top">
               <span class="setup-ov-id">${esc(s.setupId)}</span>
               ${chip}
@@ -2070,10 +2202,11 @@ function execSideHtml(execHistory) {
     ? '<p class="text-muted text-sm">No executions yet.</p>'
     : execHistory.map(ex => `
         <div class="exec-history-item">
-          <div class="eh-top">${badge(ex.result)}<span class="t-meta">${relTime(ex.executedAt)}</span></div>
+          <div class="eh-top">${badge(ex.result)}<span class="t-meta">${relTimeTitled(ex.executedAt)}</span></div>
+          ${ex.setupId ? `<div class="mono text-sm" style="margin-top:4px" title="Setup">${esc(ex.setupId)}</div>` : ''}
           <div class="text-sm" style="margin-top:5px">${esc(ex.executorName)}</div>
           ${ex.swVersion ? `<div class="mono">${esc(ex.swVersion)}</div>` : ''}
-          ${ex.evidenceCount ? `<div class="t-meta">${ex.evidenceCount} evidence file${ex.evidenceCount === 1 ? '' : 's'}</div>` : ''}
+          ${ex.evidenceCount ? `<a href="#" class="t-meta" onclick="openEvidenceList('${ex.id}');return false">${ICONS.download} ${ex.evidenceCount} evidence file${ex.evidenceCount === 1 ? '' : 's'}</a>` : ''}
         </div>`).join('');
 
   return `
@@ -2145,6 +2278,25 @@ function toggleSideGroup(head) {
   const body = head.nextElementSibling;
   const open = head.classList.toggle('open');
   if (body) body.classList.toggle('hidden', !open);
+}
+
+// ── Evidence viewer ───────────────────────────────────────────────────────────
+// Lists a signed execution's evidence files with download links. Evidence is
+// part of the permanent record, so there is no delete here — viewing only.
+async function openEvidenceList(execId) {
+  try {
+    const evidence = await API.executions.evidence(execId);
+    openModal('Evidence files', evidence.length ? `
+      <div style="display:flex;flex-direction:column;gap:6px">
+        ${evidence.map(ev => `
+          <div style="display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--border-subtle);border-radius:var(--radius)">
+            <span class="tag ev-tag">${esc((ev.filename.split('.').pop() || '?').toUpperCase())}</span>
+            <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(ev.filename)}">${esc(ev.filename)}</span>
+            ${ev.description ? `<span class="t-meta" style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(ev.description)}">${esc(ev.description)}</span>` : ''}
+            <a class="btn-ghost btn-sm" href="${API.executions.evidenceDownloadUrl(execId, ev.id)}" download>${ICONS.download} Download</a>
+          </div>`).join('')}
+      </div>` : '<p class="text-muted text-sm">No evidence files on this execution.</p>', {});
+  } catch (err) { toast(err.message, 'error'); }
 }
 
 // ── Review & Sign ─────────────────────────────────────────────────────────────
@@ -2253,13 +2405,24 @@ async function submitExecution() {
   flushExecTiming();   // bank the final open segment before recording the duration
   const durationMs = curState().accumulatedMs || 0;
 
-  try {
-    const exec = await API.executions.create({
-      versionTestId: _exec.ids.versionTestId,
-      result, swVersion, environment: '', summary, deviations, stepResults, setupId, durationMs,
-    });
+  // From here on, no draft save may run or land: a save arriving after the server
+  // deletes the drafts would resurrect this run as a phantom "In progress".
+  _exec.signing = true;
+  clearTimeout(_draftTimer);
+  if (_draftInflight) { try { await _draftInflight; } catch { /* best-effort */ } }
 
-    await uploadAllEvidence(exec.id);
+  try {
+    // Idempotent across retries: if the execution was already recorded and only
+    // the evidence upload failed, clicking again must NOT sign a second run.
+    if (!_exec.submittedExecId) {
+      const exec = await API.executions.create({
+        versionTestId: _exec.ids.versionTestId,
+        result, swVersion, environment: '', summary, deviations, stepResults, setupId, durationMs,
+      });
+      _exec.submittedExecId = exec.id;
+    }
+
+    await uploadAllEvidence(_exec.submittedExecId);
 
     // The run is now signed and its draft deleted server-side. Tear down the run
     // state before navigating so navigate()'s leave hook doesn't re-save (and thus
@@ -2271,14 +2434,23 @@ async function submitExecution() {
     toast(`Execution recorded as ${badgeLabel(result)}`, 'success');
     navigate('version-detail', { projectId, versionId });
   } catch (err) {
-    if (btn) { btn.disabled = false; btn.innerHTML = `${ICONS.sign} Sign &amp; Submit`; }
-    toast(err.message, 'error');
+    if (_exec?.submittedExecId) {
+      // The signed record exists; only evidence is missing. Offer a retry that
+      // uploads the remaining files without creating a second execution.
+      if (btn) { btn.disabled = false; btn.innerHTML = `${ICONS.upload} Retry evidence upload`; }
+      toast(`The execution was signed, but some evidence failed to upload: ${err.message}. Click "Retry evidence upload".`, 'error');
+    } else {
+      _exec.signing = false;
+      if (btn) { btn.disabled = false; btn.innerHTML = `${ICONS.sign} Sign &amp; Submit`; }
+      toast(err.message, 'error');
+    }
   }
 }
 
 // Upload per-step evidence (description carries the step attribution) then
 // general evidence — for the current setup's run. One request per step keeps the
-// per-step description.
+// per-step description. Each batch is cleared as soon as it lands, so a retry
+// after a mid-way failure only sends what's still missing (never duplicates).
 async function uploadAllEvidence(execId) {
   const st = curState().stepState;
   for (let i = 0; i < _exec.steps.length; i++) {
@@ -2289,11 +2461,13 @@ async function uploadAllEvidence(execId) {
     files.forEach(f => fd.append('files', f));
     fd.append('description', `Step ${s.order || i + 1} — ${trunc(s.action, 40)}`);
     await API.executions.uploadEvidence(execId, fd);
+    st[s.id].evidence = [];
   }
   if (curState().generalEvidence.length) {
     const fd = new FormData();
     curState().generalEvidence.forEach(f => fd.append('files', f));
     fd.append('description', 'General evidence');
     await API.executions.uploadEvidence(execId, fd);
+    curState().generalEvidence = [];
   }
 }
