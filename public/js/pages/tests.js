@@ -912,6 +912,20 @@ function openNewTestModal(opts = {}) {
       <div id="nt-setup-editor"></div>
     </div>
 
+    <div class="divider"></div>
+    <h4 class="h-card" style="margin-bottom:6px">Link to version <span class="label-hint">optional</span></h4>
+    <p class="text-muted text-sm" style="margin-bottom:10px">Add this verification to a version now, or leave it unlinked and add it from a version later.</p>
+    <div class="form-grid">
+      <div class="field-group">
+        <label for="nt-link-project">Project</label>
+        <select id="nt-link-project" onchange="ntLinkProjectChanged()"><option value="">Don't link to a version</option></select>
+      </div>
+      <div class="field-group">
+        <label for="nt-link-version">Version</label>
+        <select id="nt-link-version" disabled><option value="">—</option></select>
+      </div>
+    </div>
+
     <div class="modal-footer">
       <button class="btn-secondary" onclick="closeModal()">Cancel</button>
       <button class="btn-primary" id="nt-create-btn" onclick="createTest()">Create Verification</button>
@@ -934,6 +948,7 @@ function openNewTestModal(opts = {}) {
       API.tests.list().then(list => { _allTestsCache = list || []; validateNewTest(); })
         .catch(() => { _allTestsCache = []; validateNewTest(); });
       validateNewTest();
+      loadNtLinkTargets();
     } });
 }
 
@@ -978,6 +993,43 @@ async function openDuplicateTestModal(testId) {
     const test = await API.tests.get(testId);   // full definition incl. steps + setups
     openNewTestModal({ source: test });
   } catch (err) { toast(err.message, 'error'); }
+}
+
+// ── New-verification "Link to version" picker ─────────────────────────────────
+// Optionally link a freshly-created verification straight into a version, using
+// the same Project → Version cascade as the dashboard. Loaded once when the modal
+// opens; the map lets the version dropdown re-populate without another fetch.
+let _ntLinkVersions = {};   // projectId -> [{ id, name }]
+
+async function loadNtLinkTargets() {
+  const projSel = document.getElementById('nt-link-project');
+  if (!projSel) return;
+  try {
+    const projects = await API.projects.list();
+    const versionLists = await Promise.all(projects.map(p =>
+      API.projects.versions(p.id).then(vs => vs.map(v => ({ id: v.id, name: v.name }))).catch(() => [])
+    ));
+    if (!document.getElementById('nt-link-project')) return;   // modal closed mid-load
+    _ntLinkVersions = {};
+    projects.forEach((p, i) => { _ntLinkVersions[p.id] = versionLists[i]; });
+    // Only projects with at least one version can be linked to.
+    const linkable = projects.filter(p => (_ntLinkVersions[p.id] || []).length);
+    projSel.innerHTML = `<option value="">Don't link to a version</option>` +
+      linkable.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+    ntLinkProjectChanged();
+  } catch { /* leave the default "Don't link" option in place */ }
+}
+
+// Repopulate the version dropdown for the chosen project (disabled until one is).
+function ntLinkProjectChanged() {
+  const pid = document.getElementById('nt-link-project')?.value || '';
+  const verSel = document.getElementById('nt-link-version');
+  if (!verSel) return;
+  const versions = _ntLinkVersions[pid] || [];
+  verSel.disabled = !pid;
+  verSel.innerHTML = pid
+    ? versions.map(v => `<option value="${v.id}">${esc(v.name)}</option>`).join('')
+    : '<option value="">—</option>';
 }
 
 function toggleNewTestType() {
@@ -1376,10 +1428,25 @@ async function createTest() {
     payload.setups = c.setups;
   }
 
+  // Optional: link the new verification straight into a chosen version.
+  const linkVersionId = document.getElementById('nt-link-version')?.value || '';
+
   try {
-    await API.tests.create(payload);
+    const created = await API.tests.create(payload);
+    if (linkVersionId && created?.id) {
+      try {
+        await API.tests.addToVersion(linkVersionId, { testDefId: created.id });
+      } catch (err) {
+        // The definition was created; only the version link failed. Keep the
+        // verification and tell the user rather than swallowing it.
+        closeModal();
+        toast(`Verification created, but linking to the version failed: ${err.message}`, 'error');
+        afterTestMutation();
+        return;
+      }
+    }
     closeModal();
-    toast('Verification created', 'success');
+    toast(linkVersionId ? 'Verification created and linked to the version' : 'Verification created', 'success');
     afterTestMutation();
   } catch (err) { toast(err.message, 'error'); }
 }

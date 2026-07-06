@@ -306,6 +306,12 @@ steps, setups, and the rest) - change whatever you like (usually the name) and
 create it as a brand-new definition with its own ID. You can also create
 verifications from scratch, or [import](#8-importing-verifications) them in bulk.
 
+The **New Verification** (and **Duplicate**) form ends with an optional **Link to
+version** section: pick a **Project** and then one of its **Versions** - the same
+cascading choice as on the dashboard - to add the verification to that version the
+moment it's created. Leave it on *"Don't link to a version"* to just save it to
+the library and link it later.
+
 Two verifications may share a **name** *or* a **tag set**, but not both at once:
 if a name-and-tags combination already exists, the **Create Verification** button
 is disabled and hovering it explains why - change the name or the tags to unblock
