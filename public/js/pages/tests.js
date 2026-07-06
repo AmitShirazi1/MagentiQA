@@ -164,11 +164,11 @@ async function renderVersionDetail(params = {}) {
       API.tests.forVersion(versionId),
     ]);
 
-    // Group by primary tag, then uncategorized
+    // Group by primary tag, then general
     const byTag = {};
     for (const vt of vTests) {
       const tags = vt.test?.tags || [];
-      const group = tags[0] || 'uncategorized';
+      const group = tags[0] || 'general';
       if (!byTag[group]) byTag[group] = [];
       byTag[group].push(vt);
     }
