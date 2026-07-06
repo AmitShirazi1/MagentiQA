@@ -1318,8 +1318,14 @@ input.invalid:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fail) 18%, 
 .vd-setup-body {
   margin-top: 8px; max-width: 72ch;
   font-size: 12.5px; line-height: 1.6; color: var(--text-secondary);
-  white-space: pre-wrap;
 }
+.setup-para { white-space: pre-wrap; }
+.setup-h { font-weight: 650; color: var(--text-primary); margin: 12px 0 3px; line-height: 1.35; }
+.setup-h:first-child { margin-top: 0; }
+.setup-h1 { font-size: 16px; }
+.setup-h2 { font-size: 14px; }
+.setup-h3 { font-size: 13px; }
+.setup-h4, .setup-h5, .setup-h6 { font-size: 12.5px; }
 
 /* ── Drop Zone ─────────────────────────────────────────────────────────────── */
 .drop-zone {

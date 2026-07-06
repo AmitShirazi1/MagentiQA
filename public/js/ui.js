@@ -346,16 +346,18 @@ function progressOverview(s, opts = {}) {
 // Standard verification status segments from a stats object
 // Unit-based segments for the progress lines (a setup-tracked verification's
 // setups are counted individually, so there is no Partial bucket here). Ordered
-// Not Started → In Progress → Blocked → Failed → Passed.
+// so the bar fills left → right by completion: Passed → N/A → Failed → Blocked →
+// In Progress → Not Started, i.e. the done work grows from the left edge and the
+// not-started remainder sits at the right.
 function statusSegments(s) {
   return [
-    { label: 'Not Started', value: s.notStarted || 0, cls: 'seg-rest',    swatch: 'var(--chart-6)' },
-    { label: 'In Progress', value: s.inProgress || 0, cls: 'seg-prog',    swatch: 'var(--chart-2)' },
-    { label: 'Blocked',     value: s.blocked || 0,    cls: 'seg-blocked', swatch: 'var(--blocked)' },
-    { label: 'Failed',      value: s.failed || 0,     cls: 'seg-fail',    swatch: 'var(--chart-4)' },
+    { label: 'Passed',      value: s.passed || 0,     cls: 'seg-pass',    swatch: 'var(--chart-3)' },
     // N/A only appears when present — most versions have none, so the legend stays quiet.
     ...(s.na ? [{ label: 'N/A', value: s.na, cls: 'seg-rest', swatch: 'var(--chart-6)' }] : []),
-    { label: 'Passed',      value: s.passed || 0,     cls: 'seg-pass',    swatch: 'var(--chart-3)' },
+    { label: 'Failed',      value: s.failed || 0,     cls: 'seg-fail',    swatch: 'var(--chart-4)' },
+    { label: 'Blocked',     value: s.blocked || 0,    cls: 'seg-blocked', swatch: 'var(--blocked)' },
+    { label: 'In Progress', value: s.inProgress || 0, cls: 'seg-prog',    swatch: 'var(--chart-2)' },
+    { label: 'Not Started', value: s.notStarted || 0, cls: 'seg-rest',    swatch: 'var(--chart-6)' },
   ];
 }
 
@@ -396,6 +398,27 @@ function progressBar(passed, total) {
       <div class="progress-bar" style="width:${pct}%;background:${color}"></div>
     </div>
     <div class="progress-label">${passed} / ${total} passed (${pct}%)</div>`;
+}
+
+// ── Setup text with Markdown-style headings ───────────────────────────────────
+// A line beginning with one to six '#' marks renders as a heading (# = largest);
+// every other line is kept verbatim with its whitespace. Used by the Default
+// Setup panel and mirrors renderSetupText() in lib/pdf.js for the report.
+function setupTextHtml(text) {
+  if (!String(text || '').trim()) return '';
+  const out = [];
+  let buf = [];
+  const flush = () => {
+    if (buf.length) out.push(`<div class="setup-para">${buf.map(esc).join('\n')}</div>`);
+    buf = [];
+  };
+  for (const line of String(text || '').split('\n')) {
+    const m = line.match(/^\s*(#{1,6})\s+(.+?)\s*$/);
+    if (m) { flush(); out.push(`<div class="setup-h setup-h${m[1].length}">${esc(m[2])}</div>`); }
+    else buf.push(line);
+  }
+  flush();
+  return out.join('');
 }
 
 // ── Empty state ───────────────────────────────────────────────────────────────

@@ -235,6 +235,12 @@ every verification in the version unless a specific test states otherwise, and i
 edited via **Edit version** (see below). On the report's opening page it appears
 beneath a fixed introductory paragraph that is present in every report.
 
+When editing the text you can add headings the way you would in Markdown: start a
+line with `#` for a top-level heading, `##` for a sub-heading, and so on (up to
+`######`). The headings are rendered — larger and bold — both in this panel and in
+the report's setup page, so you can structure a longer setup into labelled
+sections. Every other line is shown exactly as typed.
+
 From a version you can also:
 - **Add verifications** to the version (from the library).
 - **Download the PDF report**, **export the report to Drive**, or **export blank

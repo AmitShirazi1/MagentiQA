@@ -271,13 +271,17 @@ function dashWorkQueueHtml(vTests, approvals, s, versionId) {
     approvals.slice(0, 5).map(a => dashWqApprovalRow(a))));
 
   // A genuine "jump back in" list, scoped to this version, for items not already
-  // shown above.
+  // shown above. The recents cache is client-side localStorage that isn't pruned
+  // when a verification is deleted or edited, so reconcile each entry against the
+  // live version list: drop any whose versionTestId no longer exists (deleted /
+  // removed from the version) and render the current title, not the stale cache.
+  const liveById = new Map(vTests.map(t => [t.id, t]));
   const shownIds = new Set([...inProgress, ...failed, ...blocked].map(t => t.id));
   const recents = getRecentVerifications()
-    .filter(r => r.versionId === versionId && !shownIds.has(r.versionTestId))
+    .filter(r => r.versionId === versionId && !shownIds.has(r.versionTestId) && liveById.has(r.versionTestId))
     .slice(0, 3);
   if (recents.length) groups.push(dashWqGroup('Jump back in',
-    recents.map(r => dashWqRecentRow(r))));
+    recents.map(r => dashWqRecentRow(r, liveById.get(r.versionTestId)))));
 
   if (!groups.length) {
     const notStarted = byStatus('NOT_STARTED');
@@ -356,15 +360,19 @@ function dashWqApprovalRow(a) {
     </div>`;
 }
 
-function dashWqRecentRow(r) {
+function dashWqRecentRow(r, vt) {
   const { projectId, versionId } = _dashCtx;
   const go = `navigate('test-execute',{versionTestId:'${r.versionTestId}',versionId:'${versionId}',projectId:'${projectId}'})`;
+  // Prefer the live verification record so edited IDs/titles stay current; fall
+  // back to the cached snapshot only if it isn't in the list for some reason.
+  const testId = vt?.test?.testId || r.testId;
+  const title = vt?.test?.title || r.title;
   return `
     <div class="wq-item wq-recent">
       <div class="wq-main">
         <div class="wq-title-row">
-          <span class="mono wq-id">${esc(r.testId || '—')}</span>
-          <span class="clickable-title" onclick="${go}">${esc(r.title || 'Verification')}</span>
+          <span class="mono wq-id">${esc(testId || '—')}</span>
+          <span class="clickable-title" onclick="${go}">${esc(title || 'Verification')}</span>
         </div>
         <span class="wq-meta">opened ${relTimeTitled(r.at)}</span>
       </div>

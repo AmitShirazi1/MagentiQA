@@ -247,7 +247,7 @@ async function renderVersionDetail(params = {}) {
             <span class="collapsible-arrow">${ICONS.chevR}</span>
             <span>Default Setup</span>
           </div>
-          <div class="vd-setup-body hidden" id="vd-setup">${esc(version.defaultSetup || '')}</div>
+          <div class="vd-setup-body hidden" id="vd-setup">${setupTextHtml(version.defaultSetup || '')}</div>
         </div>
         <div class="btn-row">
           <button class="btn-secondary" onclick="openAddTestToVersionModal('${versionId}','${projectId}')">${ICONS.plus} Add Test</button>
@@ -576,7 +576,19 @@ function afterTestMutation() {
   if (document.getElementById('page-trackers')?.classList.contains('active')) {
     if (typeof renderTrackers === 'function') return renderTrackers();
   }
-  renderTests();
+  renderTests(currentTestLibraryFilter());
+}
+
+// The live search + path filter of the Verifications Library, read straight from
+// the toolbar. Re-rendering the page after an edit/delete throws the toolbar
+// away, so we capture the filter first and feed it back into renderTests() to
+// keep the user's view where they left it. Returns empty strings when the
+// toolbar isn't present (e.g. the mutation came from another page).
+function currentTestLibraryFilter() {
+  return {
+    search: document.getElementById('test-search')?.value || '',
+    path:   document.getElementById('test-path-filter')?.value || '',
+  };
 }
 
 // ── Verifications Library ─────────────────────────────────────────────────────
@@ -600,7 +612,7 @@ async function renderTests(params = {}) {
         <select id="test-path-filter" onchange="filterTestLibrary()" style="max-width:220px;width:auto">
           <option value="">All paths</option>
           ${[...new Set(tests.map(t => t.path).filter(Boolean))].sort().map(p =>
-            `<option value="${esc(p)}">${esc(p)}</option>`).join('')}
+            `<option value="${esc(p)}" ${p === params.path ? 'selected' : ''}>${esc(p)}</option>`).join('')}
         </select>
         <button class="btn-ghost ml-auto" onclick="window.open(API.exportTests(),'_blank')">${ICONS.download} Export JSON</button>
       </div>
@@ -619,8 +631,9 @@ async function renderTests(params = {}) {
         </div>
       </div>`;
 
-    // Apply deep-linked search (e.g. arriving from global search)
-    if (params.search) filterTestLibrary();
+    // Re-apply an active filter — a deep-linked search (e.g. arriving from
+    // global search) or the search/path preserved across an edit or delete.
+    if (params.search || params.path) filterTestLibrary();
   } catch (err) {
     el.innerHTML = `<div class="page-body"><div class="form-error">${ICONS.alert} ${esc(err.message)}</div></div>`;
   }
@@ -735,7 +748,7 @@ async function bulkDeleteTests() {
   let done = 0, fail = 0;
   for (const id of ids) { try { await API.tests.delete(id); done++; } catch { fail++; } }
   toast(`Deleted ${done} verification${done === 1 ? '' : 's'}${fail ? `, ${fail} failed` : ''}`, fail ? 'info' : 'success');
-  renderTests();
+  renderTests(currentTestLibraryFilter());
 }
 
 const openBulkAddToVersion      = () => openBulkVersionModal('add');
@@ -1369,7 +1382,7 @@ async function deleteTest(id) {
   try {
     await API.tests.delete(id);
     toast('Verification deleted', 'info');
-    renderTests();
+    renderTests(currentTestLibraryFilter());
   } catch (err) { toast(err.message, 'error'); }
 }
 

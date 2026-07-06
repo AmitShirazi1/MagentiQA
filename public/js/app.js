@@ -149,6 +149,27 @@ const PAGES = new Set([
   'approvals', 'audit', 'admin', 'version-detail', 'test-execute',
 ]);
 
+// Per-screen browser-tab titles, so each page is distinguishable in the tab bar
+// and browser history. Suffixed with the app name by setPageTitle().
+const PAGE_TITLES = {
+  dashboard:          'Dashboard',
+  projects:           'Projects',
+  'project-versions': 'Versions',
+  tests:              'Verifications Library',
+  trackers:           'Setup Trackers',
+  import:             'Import',
+  approvals:          'Approvals',
+  audit:              'Audit Trail',
+  admin:              'Administration',
+  'version-detail':   'Version',
+  'test-execute':     'Execute Verification',
+};
+
+function setPageTitle(page) {
+  const name = PAGE_TITLES[page];
+  document.title = name ? `MagentiQA — ${name}` : 'MagentiQA — Verification Management';
+}
+
 function navigate(page, params = {}, push = true) {
   if (!PAGES.has(page)) page = 'dashboard';
   closePopovers();
@@ -192,6 +213,7 @@ function navigate(page, params = {}, push = true) {
     pageEl.classList.add('active');
   }
   currentPage = page;
+  setPageTitle(page);
 
   // Record history so the browser Back/Forward buttons work
   if (push) history.pushState({ page, params }, '', hashFor(page, params));
