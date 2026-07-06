@@ -310,7 +310,10 @@ The **New Verification** (and **Duplicate**) form ends with an optional **Link t
 version** section: pick a **Project** and then one of its **Versions** - the same
 cascading choice as on the dashboard - to add the verification to that version the
 moment it's created. Leave it on *"Don't link to a version"* to just save it to
-the library and link it later.
+the library and link it later. The **Edit** form carries the same picker, so you
+can drop an existing verification into another version while you're editing it (it
+stays in any versions it's already linked to, and picking one it already belongs
+to changes nothing).
 
 Two verifications may share a **name** *or* a **tag set**, but not both at once:
 if a name-and-tags combination already exists, the **Create Verification** button

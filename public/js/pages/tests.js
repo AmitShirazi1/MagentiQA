@@ -995,35 +995,36 @@ async function openDuplicateTestModal(testId) {
   } catch (err) { toast(err.message, 'error'); }
 }
 
-// ── New-verification "Link to version" picker ─────────────────────────────────
-// Optionally link a freshly-created verification straight into a version, using
-// the same Project → Version cascade as the dashboard. Loaded once when the modal
-// opens; the map lets the version dropdown re-populate without another fetch.
+// ── "Link to version" picker (New / Edit verification) ────────────────────────
+// Optionally link a verification into a version, using the same Project → Version
+// cascade as the dashboard. Shared by the New (`nt`) and Edit (`et`) modals via an
+// id prefix; loaded once when the modal opens, and the map lets the version
+// dropdown re-populate without another fetch.
 let _ntLinkVersions = {};   // projectId -> [{ id, name }]
 
-async function loadNtLinkTargets() {
-  const projSel = document.getElementById('nt-link-project');
+async function loadNtLinkTargets(prefix = 'nt') {
+  const projSel = document.getElementById(`${prefix}-link-project`);
   if (!projSel) return;
   try {
     const projects = await API.projects.list();
     const versionLists = await Promise.all(projects.map(p =>
       API.projects.versions(p.id).then(vs => vs.map(v => ({ id: v.id, name: v.name }))).catch(() => [])
     ));
-    if (!document.getElementById('nt-link-project')) return;   // modal closed mid-load
+    if (!document.getElementById(`${prefix}-link-project`)) return;   // modal closed mid-load
     _ntLinkVersions = {};
     projects.forEach((p, i) => { _ntLinkVersions[p.id] = versionLists[i]; });
     // Only projects with at least one version can be linked to.
     const linkable = projects.filter(p => (_ntLinkVersions[p.id] || []).length);
     projSel.innerHTML = `<option value="">Don't link to a version</option>` +
       linkable.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
-    ntLinkProjectChanged();
+    ntLinkProjectChanged(prefix);
   } catch { /* leave the default "Don't link" option in place */ }
 }
 
 // Repopulate the version dropdown for the chosen project (disabled until one is).
-function ntLinkProjectChanged() {
-  const pid = document.getElementById('nt-link-project')?.value || '';
-  const verSel = document.getElementById('nt-link-version');
+function ntLinkProjectChanged(prefix = 'nt') {
+  const pid = document.getElementById(`${prefix}-link-project`)?.value || '';
+  const verSel = document.getElementById(`${prefix}-link-version`);
   if (!verSel) return;
   const versions = _ntLinkVersions[pid] || [];
   verSel.disabled = !pid;
@@ -1510,6 +1511,20 @@ async function openEditTestModal(testId) {
       <p class="text-muted text-sm" style="margin-bottom:10px">Each row is one setup/condition this verification must be performed under.</p>
       <div id="et-setup-editor"></div>` : ''}
 
+    <div class="divider"></div>
+    <h4 class="h-card" style="margin-bottom:6px">Link to version <span class="label-hint">optional</span></h4>
+    <p class="text-muted text-sm" style="margin-bottom:10px">Add this verification to another version. It stays in any versions it's already linked to.</p>
+    <div class="form-grid">
+      <div class="field-group">
+        <label for="et-link-project">Project</label>
+        <select id="et-link-project" onchange="ntLinkProjectChanged('et')"><option value="">Don't link to a version</option></select>
+      </div>
+      <div class="field-group">
+        <label for="et-link-version">Version</label>
+        <select id="et-link-version" disabled><option value="">—</option></select>
+      </div>
+    </div>
+
     <div class="modal-footer">
       <button class="btn-secondary" onclick="closeModal()">Cancel</button>
       <button class="btn-primary" onclick="saveTest('${testId}', ${isTracked})">Save Changes</button>
@@ -1517,6 +1532,7 @@ async function openEditTestModal(testId) {
       renumberSteps('et-steps-list');
       growAllSteps('et-steps-list');
       if (isTracked) { initSetupModel(test.setupColumns, test.setups); renderSetupEditor('et-setup-editor'); }
+      loadNtLinkTargets('et');
     } });
 }
 
@@ -1541,15 +1557,41 @@ async function saveTest(id, isTracked = false) {
     payload.setupMeta = c.meta;
     payload.setups = c.setups;
   }
+  // Optional: link this verification into a chosen version on save.
+  const linkVersionId = document.getElementById('et-link-version')?.value || '';
+
   try {
     const saved = await API.tests.update(id, payload);
+
+    // Add to the chosen version unless it's already there (the link endpoint
+    // doesn't dedupe, so a second link would create a duplicate row).
+    let linkNote = '';
+    if (linkVersionId) {
+      try {
+        const linked = await API.tests.forVersion(linkVersionId);
+        if (linked.some(vt => vt.testDefId === id)) {
+          linkNote = ' · already linked to that version';
+        } else {
+          await API.tests.addToVersion(linkVersionId, { testDefId: id });
+          linkNote = ' · linked to the version';
+        }
+      } catch (err) {
+        // The edit was saved; only the version link failed. Report it without
+        // discarding the successful save.
+        closeModal();
+        toast(`Verification saved, but linking to the version failed: ${err.message}`, 'error');
+        afterTestMutation();
+        return;
+      }
+    }
+
     closeModal();
     const ar = saved?.autoReset;
     if (ar && ar.verifications) {
       // Editing steps/setups invalidated already-signed runs in open versions.
-      toast(`Verification saved · reset to Not Started in ${ar.verifications} verification${ar.verifications === 1 ? '' : 's'} across ${ar.versions} open version${ar.versions === 1 ? '' : 's'}`, 'success');
+      toast(`Verification saved · reset to Not Started in ${ar.verifications} verification${ar.verifications === 1 ? '' : 's'} across ${ar.versions} open version${ar.versions === 1 ? '' : 's'}${linkNote}`, 'success');
     } else {
-      toast('Verification saved', 'success');
+      toast(`Verification saved${linkNote}`, 'success');
     }
     afterTestMutation();
   } catch (err) { toast(err.message, 'error'); }
