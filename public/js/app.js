@@ -1,4 +1,4 @@
-// public/js/app.js — App bootstrap, auth, navigation, topbar (search / notifications / account)
+// public/js/app.js - App bootstrap, auth, navigation, topbar (search / notifications / account)
 
 let currentUser = null;
 let currentPage = 'dashboard';
@@ -7,7 +7,7 @@ let currentPage = 'dashboard';
 window.addEventListener('DOMContentLoaded', async () => {
   applyStoredTheme();
 
-  // Invite acceptance link: /?invite=<token> — show the set-password view (pre-auth).
+  // Invite acceptance link: /?invite=<token> - show the set-password view (pre-auth).
   const inviteToken = new URLSearchParams(location.search).get('invite');
   if (inviteToken) { return showInvite(inviteToken); }
 
@@ -44,7 +44,7 @@ function showApp() {
   document.getElementById('user-avatar').textContent = name[0].toUpperCase();
   const topAvatar = document.getElementById('topbar-avatar');
   if (topAvatar) topAvatar.textContent = name[0].toUpperCase();
-  // The Admin page is admin-only — don't offer roles a nav item they can't use.
+  // The Admin page is admin-only - don't offer roles a nav item they can't use.
   const adminNav = document.querySelector('.nav-item[data-page="admin"]');
   if (adminNav) adminNav.classList.toggle('hidden', currentUser.role !== 'ADMIN');
 }
@@ -58,14 +58,14 @@ window._onSessionExpired = () => {
   closeModal();
   closePopovers();
   showLogin();
-  toast('Your session has expired — please sign in again', 'error', 6000);
+  toast('Your session has expired - please sign in again', 'error', 6000);
 };
 
 function roleLabel(role) {
   const labels = {
     ADMIN: 'Administrator', APPROVER: 'Approver', QA_ENGINEER: 'QA Engineer',
   };
-  return labels[role] || role || '—';
+  return labels[role] || role || '-';
 }
 
 // ── Auth handlers ─────────────────────────────────────────────────────────────
@@ -167,7 +167,7 @@ const PAGE_TITLES = {
 
 function setPageTitle(page) {
   const name = PAGE_TITLES[page];
-  document.title = name ? `MagentiQA — ${name}` : 'MagentiQA — Verification Management';
+  document.title = name ? `MagentiQA - ${name}` : 'MagentiQA - Verification Management';
 }
 
 function navigate(page, params = {}, push = true) {
@@ -178,11 +178,11 @@ function navigate(page, params = {}, push = true) {
   // bank the open on-screen segment and persist the draft so accrued time isn't
   // lost. Re-navigating within test-execute (e.g. setup deep-links) is not a leave.
   if (currentPage === 'test-execute' && page !== 'test-execute') {
-    // Step marks / notes / time autosave — but attached evidence files exist only
+    // Step marks / notes / time autosave - but attached evidence files exist only
     // in memory until Sign & Submit. Never discard them without asking.
     if (typeof execHasUnsentEvidence === 'function' && execHasUnsentEvidence()) {
       confirmDialog('Leave with unsent evidence?',
-        'Attached evidence files are only uploaded when you Sign & Submit — leaving now discards them. Step marks, notes and time are autosaved and will be here when you return.',
+        'Attached evidence files are only uploaded when you Sign & Submit - leaving now discards them. Step marks, notes and time are autosaved and will be here when you return.',
         { confirmLabel: 'Leave & discard files' })
         .then(ok => {
           if (!ok) return;
@@ -466,7 +466,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ── Approval badge polling ────────────────────────────────────────────────────
-// Only roles that can actually resolve approvals get the badge and the polling —
+// Only roles that can actually resolve approvals get the badge and the polling -
 // a QA engineer can't act on the queue, so a permanent red dot would just nag.
 async function pollApprovalBadge() {
   if (!currentUser) return; // stop polling after logout

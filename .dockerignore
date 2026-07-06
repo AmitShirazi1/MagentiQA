@@ -1,7 +1,7 @@
-# Dependencies — recompiled inside the image for the container platform
+# Dependencies - recompiled inside the image for the container platform
 node_modules/
 
-# Runtime data & secrets — provided at run time via bind-mounts, never baked in
+# Runtime data & secrets - provided at run time via bind-mounts, never baked in
 data/
 storage/
 backups/

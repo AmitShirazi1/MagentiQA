@@ -1,4 +1,4 @@
-// public/js/pages/dashboard.js — QA command center
+// public/js/pages/dashboard.js - QA command center
 //
 // The dashboard is an operational workspace, not a report. It leads with what
 // needs attention (a personal work queue), surfaces release readiness and
@@ -24,7 +24,7 @@ let _dashCtx = { projectId: null, versionId: null };
 let _dashFilter = null;
 
 // Persisted last-viewed dashboard context (project + version), per user, in
-// localStorage — so the dashboard reopens where you left off when you switch
+// localStorage - so the dashboard reopens where you left off when you switch
 // tabs and come back, and across application restarts. Best-effort: any storage
 // failure just falls back to the first project/version.
 function _dashCtxKey() { return `mq:dashCtx:${currentUser?.id || 'anon'}`; }
@@ -35,7 +35,7 @@ function loadDashCtx() {
 function saveDashCtx(projectId, versionId) {
   if (!projectId || !versionId) return;
   try { localStorage.setItem(_dashCtxKey(), JSON.stringify({ projectId, versionId })); }
-  catch { /* storage unavailable / quota — ignore */ }
+  catch { /* storage unavailable / quota - ignore */ }
 }
 
 // Render-generation token: rapid project/version switching fires overlapping
@@ -65,7 +65,7 @@ async function renderDashboard(params = {}) {
       return;
     }
 
-    // Build the version set across all projects — in parallel, not serially.
+    // Build the version set across all projects - in parallel, not serially.
     const versionLists = await Promise.all(projects.map(p =>
       API.projects.versions(p.id).then(vs => vs.map(v => ({ ...v, projectName: p.name }))).catch(() => [])
     ));
@@ -85,7 +85,7 @@ async function renderDashboard(params = {}) {
       selectedProjectId = (projects.find(p => allVersions.some(v => v.projectId === p.id)) || projects[0])?.id;
     }
 
-    // A stored version only applies if it belongs to the resolved project — so
+    // A stored version only applies if it belongs to the resolved project - so
     // explicitly switching project resets to that project's first version.
     const projectVersions = allVersions.filter(v => v.projectId === selectedProjectId);
     let selectedVid = wantVid;
@@ -223,7 +223,7 @@ function dashGreeting() {
 }
 
 // Counts audit entries newer than this user's previous visit. The visit stamp is
-// written once per app session — switching version/project re-renders the
+// written once per app session - switching version/project re-renders the
 // dashboard, and stamping on every render made the counter always read zero on a
 // second look.
 let _dashPrevVisit = null;
@@ -290,7 +290,7 @@ function dashWorkQueueHtml(vTests, approvals, s, versionId) {
         <div class="wq-empty-icon">${ICONS.check}</div>
         <div style="flex:1">
           <div class="bold">You're all caught up</div>
-          <div class="text-muted text-sm">Nothing needs attention in this version${notStarted.length ? ` — ${notStarted.length} verification${notStarted.length === 1 ? '' : 's'} not started yet.` : '.'}</div>
+          <div class="text-muted text-sm">Nothing needs attention in this version${notStarted.length ? ` - ${notStarted.length} verification${notStarted.length === 1 ? '' : 's'} not started yet.` : '.'}</div>
         </div>
         ${notStarted.length ? `<button class="btn-secondary btn-sm" onclick="filterDashTests('NOT_STARTED')">View not started</button>` : ''}
       </div>`;
@@ -334,8 +334,8 @@ function dashWqRow(vt, o) {
     <div class="wq-item wq-${o.kind}">
       <div class="wq-main">
         <div class="wq-title-row">
-          <span class="mono wq-id">${esc(vt.test?.testId || '—')}</span>
-          <span class="clickable-title" onclick="openTestContentModal('${vt.id}','${_dashCtx.versionId}')">${esc(vt.test?.title || '—')}</span>
+          <span class="mono wq-id">${esc(vt.test?.testId || '-')}</span>
+          <span class="clickable-title" onclick="openTestContentModal('${vt.id}','${_dashCtx.versionId}')">${esc(vt.test?.title || '-')}</span>
           ${dashAssignedToMe(vt) ? '<span class="wq-assigned">Assigned to you</span>' : ''}
         </div>
         ${progress}
@@ -371,7 +371,7 @@ function dashWqRecentRow(r, vt) {
     <div class="wq-item wq-recent">
       <div class="wq-main">
         <div class="wq-title-row">
-          <span class="mono wq-id">${esc(testId || '—')}</span>
+          <span class="mono wq-id">${esc(testId || '-')}</span>
           <span class="clickable-title" onclick="${go}">${esc(title || 'Verification')}</span>
         </div>
         <span class="wq-meta">opened ${relTimeTitled(r.at)}</span>
@@ -452,8 +452,8 @@ function dashVerifRowHtml(vt) {
   const { projectId, versionId } = _dashCtx;
   return `
     <tr data-status="${esc(vt.status || '')}">
-      <td class="mono">${esc(vt.test?.testId || '—')}</td>
-      <td><span class="clickable-title" onclick="openTestContentModal('${vt.id}','${versionId}')">${esc(vt.test?.title || '—')}</span></td>
+      <td class="mono">${esc(vt.test?.testId || '-')}</td>
+      <td><span class="clickable-title" onclick="openTestContentModal('${vt.id}','${versionId}')">${esc(vt.test?.title || '-')}</span></td>
       <td>
         <div style="display:inline-flex;gap:6px;flex-wrap:nowrap">
           <button class="btn-secondary btn-sm" onclick="navigate('test-execute',{versionTestId:'${vt.id}',versionId:'${versionId}',projectId:'${projectId}'})">${ICONS.play} Execute</button>

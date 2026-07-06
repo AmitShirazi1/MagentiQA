@@ -1,4 +1,4 @@
-// public/js/pages/admin.js — User management & system info
+// public/js/pages/admin.js - User management & system info
 
 async function renderAdmin(params = {}) {
   const el = document.getElementById('page-admin');
@@ -48,7 +48,7 @@ async function renderAdmin(params = {}) {
                     <td>
                       <div style="display:flex;align-items:center;gap:10px">
                         <div class="user-avatar neutral" style="width:26px;height:26px;font-size:10.5px">${esc((u.name || u.username || '?')[0].toUpperCase())}</div>
-                        <span class="bold">${esc(u.name || '—')}</span>
+                        <span class="bold">${esc(u.name || '-')}</span>
                       </div>
                     </td>
                     <td class="mono">${esc(u.username)}</td>
@@ -64,7 +64,7 @@ async function renderAdmin(params = {}) {
                             ? `<button class="btn-ghost btn-sm danger" onclick="setUserActive('${u.id}', false)">Deactivate</button>`
                             : `<button class="btn-ghost btn-sm" onclick="setUserActive('${u.id}', true)">Reactivate</button>`)}
                         </div>`
-                        : '<span class="text-muted text-sm">—</span>'}
+                        : '<span class="text-muted text-sm">-</span>'}
                     </td>
                   </tr>`;
                 }).join('')}
@@ -88,7 +88,7 @@ async function renderAdmin(params = {}) {
               <tbody>
                 ${invites.map(i => `
                   <tr>
-                    <td class="bold">${esc(i.name || '—')}</td>
+                    <td class="bold">${esc(i.name || '-')}</td>
                     <td class="mono">${esc(i.username)}</td>
                     <td>${badge(i.role)}</td>
                     <td class="t-meta">${relTimeTitled(i.expiresAt)}</td>
@@ -307,7 +307,7 @@ async function submitResetPassword(id) {
 // ── Backup ──────────────────────────────────────────────────────────────────
 
 function fmtBytes(n) {
-  if (!n && n !== 0) return '—';
+  if (!n && n !== 0) return '-';
   const units = ['B', 'KB', 'MB', 'GB'];
   let i = 0, v = n;
   while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }

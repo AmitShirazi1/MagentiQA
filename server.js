@@ -40,23 +40,23 @@ if (migratedPaths) console.log(`[migrate] rewrote ${migratedPaths} evidence path
 // These fail *loudly* rather than hard: a lab install must still boot without a
 // finished .env, but silent insecure defaults have bitten before.
 if (usingDefaultSecret || (process.env.SIGNATURE_SECRET || '').startsWith('change_me')) {
-  console.warn('⚠️  SIGNATURE_SECRET is unset or still the placeholder — electronic');
+  console.warn('⚠️  SIGNATURE_SECRET is unset or still the placeholder - electronic');
   console.warn('    signatures are using a publicly-known secret and are FORGEABLE.');
   console.warn('    Set a long random value in .env (and never change it afterwards).');
 }
 if (!process.env.SESSION_SECRET) {
-  console.warn('⚠️  SESSION_SECRET is not set — a random secret is generated per boot,');
+  console.warn('⚠️  SESSION_SECRET is not set - a random secret is generated per boot,');
   console.warn('    so every restart logs all users out. Set it in .env.');
 }
 if (!process.env.MAGENTIQA_CI_API_KEY && !process.env.VMS_CI_API_KEY) {
-  console.warn('ℹ️  MAGENTIQA_CI_API_KEY is not set — the CI webhook (/api/executions/ci)');
+  console.warn('ℹ️  MAGENTIQA_CI_API_KEY is not set - the CI webhook (/api/executions/ci)');
   console.warn('    is disabled until a key is configured.');
 }
 
 // ── App ───────────────────────────────────────────────────────────────────
 const app = express();
 
-// Only honour x-forwarded-* headers when explicitly deployed behind a proxy —
+// Only honour x-forwarded-* headers when explicitly deployed behind a proxy -
 // otherwise clients could forge the IPs recorded in the audit trail.
 if (process.env.TRUST_PROXY) {
   app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? 1 : process.env.TRUST_PROXY);
@@ -93,7 +93,7 @@ app.use('/api/executions',  require('./routes/executions'));
 app.use('/api/google',      require('./routes/google'));
 app.use('/api',             require('./routes/misc'));
 
-// ── SPA fallback — serve index.html for any non-API route ─────────────────
+// ── SPA fallback - serve index.html for any non-API route ─────────────────
 app.get('*', (req, res) => {
   if (req.path.startsWith('/api/')) {
     return res.status(404).json({ error: 'Not found' });
@@ -130,7 +130,7 @@ let shuttingDown = false;
 function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
-  console.log(`\n${signal} received — shutting down…`);
+  console.log(`\n${signal} received - shutting down…`);
   server.close(() => {
     try {
       db.sqlite.pragma('wal_checkpoint(TRUNCATE)');

@@ -12,7 +12,7 @@ const bcrypt = require('bcryptjs');
 async function seed() {
   console.log('🌱  Seeding database…');
 
-  // Admin user — username "sysadmin", no email domain required
+  // Admin user - username "sysadmin", no email domain required
   let user = db.users.findOne({ username: 'sysadmin' });
   if (user) {
     console.log('   ✓  User sysadmin already exists, skipping.');
@@ -27,7 +27,7 @@ async function seed() {
     console.log('   ✓  Created user: sysadmin / admin123');
   }
 
-  // Login-disabled service account — CI webhook submissions are attributed to it
+  // Login-disabled service account - CI webhook submissions are attributed to it
   if (!db.users.findOne({ username: 'ci@magentiqa.local' })) {
     db.users.create({
       name: 'CI Service',

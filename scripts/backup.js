@@ -1,6 +1,6 @@
 'use strict';
 /**
- * scripts/backup.js — Snapshot the whole application into a single zip.
+ * scripts/backup.js - Snapshot the whole application into a single zip.
  *
  * Usage: npm run backup
  *
@@ -10,7 +10,7 @@
  * containing a consistent DB snapshot, the storage/ files, all application
  * code, and a BACKUP-MANIFEST.json.
  *
- * Use this instead of hand-copying folders in the shell — a mistyped
+ * Use this instead of hand-copying folders in the shell - a mistyped
  * `cp -r "{data,storage}"` once created a literal `{data,storage` folder.
  */
 

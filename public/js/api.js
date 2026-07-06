@@ -1,4 +1,4 @@
-// public/js/api.js — Thin API client for all backend calls
+// public/js/api.js - Thin API client for all backend calls
 const API = {
   async req(method, path, body, isForm = false, extra = {}) {
     const opts = { method, credentials: 'include', ...extra };
@@ -11,7 +11,7 @@ const API = {
       }
     }
     const res = await fetch('/api' + path, opts);
-    // A proxy 502/504 page isn't JSON — never let the parse error mask the status.
+    // A proxy 502/504 page isn't JSON - never let the parse error mask the status.
     let data = null;
     try { data = await res.json(); } catch { /* non-JSON response */ }
     if (!res.ok) {

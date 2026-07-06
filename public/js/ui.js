@@ -1,4 +1,4 @@
-// public/js/ui.js — Shared UI utilities & design-system components
+// public/js/ui.js - Shared UI utilities & design-system components
 
 // ── Icons (shared SVG snippets) ───────────────────────────────────────────────
 const ICONS = {
@@ -57,7 +57,7 @@ function closeModal() {
   document.getElementById('modal-overlay').classList.add('hidden');
   document.getElementById('modal-body').innerHTML = '';
   // A confirm dialog dismissed any other way (overlay click, ✕, Escape,
-  // navigation) resolves as "cancel" — its promise must never hang.
+  // navigation) resolves as "cancel" - its promise must never hang.
   if (window._confirmResolve) {
     const resolve = window._confirmResolve;
     window._confirmResolve = null;
@@ -92,8 +92,8 @@ function confirmDialog(title, message, opts = {}) {
 // folders are handled by the backend). Used by the Import page and by the
 // report-to-Drive export.
 //   openDriveFolderPicker({ title, startFolder, onSelect })
-//     startFolder — optional folder URL/ID the picker opens at (default: My Drive)
-//     onSelect    — called with { id, name, pathNames } when the user picks a folder
+//     startFolder - optional folder URL/ID the picker opens at (default: My Drive)
+//     onSelect    - called with { id, name, pathNames } when the user picks a folder
 let _gdrivePath = [];      // breadcrumb stack: [{id, name}, …]
 let _gdriveOnSelect = null;
 
@@ -256,7 +256,7 @@ function badge(status) {
 }
 
 // ── KPI card ──────────────────────────────────────────────────────────────────
-// Color is carried by the small indicator dot, not the number — except for
+// Color is carried by the small indicator dot, not the number - except for
 // alert (failures > 0) and brand-selected values, keeping color intentional.
 //
 // opts.filter turns the card into an interactive filter button: the whole card
@@ -352,7 +352,7 @@ function progressOverview(s, opts = {}) {
 function statusSegments(s) {
   return [
     { label: 'Passed',      value: s.passed || 0,     cls: 'seg-pass',    swatch: 'var(--chart-3)' },
-    // N/A only appears when present — most versions have none, so the legend stays quiet.
+    // N/A only appears when present - most versions have none, so the legend stays quiet.
     ...(s.na ? [{ label: 'N/A', value: s.na, cls: 'seg-rest', swatch: 'var(--chart-6)' }] : []),
     { label: 'Failed',      value: s.failed || 0,     cls: 'seg-fail',    swatch: 'var(--chart-4)' },
     { label: 'Blocked',     value: s.blocked || 0,    cls: 'seg-blocked', swatch: 'var(--blocked)' },
@@ -365,7 +365,7 @@ function statusSegments(s) {
 // Handles both directions: past ("3h ago") and future ("in 3d", e.g. an invite's
 // expiry) instead of collapsing future timestamps into "just now".
 function relTime(iso) {
-  if (!iso) return '—';
+  if (!iso) return '-';
   const diff = Date.now() - new Date(iso).getTime();
   const future = diff < 0;
   const wrap = (n, u) => future ? `in ${n}${u}` : `${n}${u} ago`;
@@ -377,15 +377,15 @@ function relTime(iso) {
   return new Date(iso).toLocaleDateString();
 }
 
-// Relative time with the absolute timestamp as a hover tooltip — QA records
+// Relative time with the absolute timestamp as a hover tooltip - QA records
 // often need the exact moment, not just "3d ago".
 function relTimeTitled(iso) {
-  if (!iso) return '—';
+  if (!iso) return '-';
   return `<span title="${esc(fmtDate(iso))}">${relTime(iso)}</span>`;
 }
 
 function fmtDate(iso) {
-  if (!iso) return '—';
+  if (!iso) return '-';
   return new Date(iso).toLocaleString();
 }
 
@@ -567,7 +567,7 @@ function recordRecentVerification(entry) {
       .filter(r => r.versionTestId !== entry.versionTestId);
     list.unshift({ ...entry, at: new Date().toISOString() });
     localStorage.setItem(key, JSON.stringify(list.slice(0, 20)));
-  } catch { /* storage unavailable / quota — ignore */ }
+  } catch { /* storage unavailable / quota - ignore */ }
 }
 
 function getRecentVerifications() {
@@ -577,7 +577,7 @@ function getRecentVerifications() {
 
 // ── Truncate ──────────────────────────────────────────────────────────────────
 function trunc(str, n = 60) {
-  if (!str) return '—';
+  if (!str) return '-';
   return str.length > n ? str.slice(0, n) + '…' : str;
 }
 

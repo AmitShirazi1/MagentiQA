@@ -1,4 +1,4 @@
-# MagentiQA — self-hosted deployment.
+# MagentiQA - self-hosted deployment.
 #
 #   docker compose up -d --build      start (build on first run / after code changes)
 #   docker compose logs -f            follow logs
@@ -25,13 +25,13 @@ services:
 
     # Publish on all interfaces so other machines on the LAN can connect. To keep
     # it private to this PC instead, change to "127.0.0.1:3000:3000".
-    # NOTE: the container listens on the PORT from .env (default 3000) — if you
+    # NOTE: the container listens on the PORT from .env (default 3000) - if you
     # change PORT there, update the right-hand side here to match, or the
     # container becomes unreachable.
     ports:
       - "3000:3000"
 
-    # Persist all state on the host — the database, evidence/PDFs/imports, and
+    # Persist all state on the host - the database, evidence/PDFs/imports, and
     # backups survive container restarts and rebuilds. .env (secrets) is mounted
     # read-only; keep SIGNATURE_SECRET stable or existing signatures won't verify.
     volumes:

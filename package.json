@@ -1,7 +1,7 @@
 {
   "name": "magentiqa",
   "version": "1.0.0",
-  "description": "MagentiQA — Verification management platform (ISO 13485 / FDA Design Controls)",
+  "description": "MagentiQA - Verification management platform",
   "private": true,
   "engines": {
     "node": ">=20"

@@ -15,7 +15,7 @@ async function renderImport(params = {}) {
   }
 
   const versionOptions = allVersions.map(v =>
-    `<option value="${v.id}">${esc(v.projectName)} — ${esc(v.name)}</option>`).join('');
+    `<option value="${v.id}">${esc(v.projectName)} - ${esc(v.name)}</option>`).join('');
   const versionSelect = `
     <select id="import-version-select">
       <option value="">Don't link to a version</option>
@@ -161,11 +161,11 @@ function showImportProgress(containerId, label) {
 
 // ── Tab switching ─────────────────────────────────────────────────────────────
 async function switchImportTab(tab) {
-  // A parsed preview is discarded on tab switch — never silently (a big folder
+  // A parsed preview is discarded on tab switch - never silently (a big folder
   // parse is minutes of work to redo).
   if (_importParsed || _folderParsedItems.length) {
     const ok = await confirmDialog('Discard parsed preview?',
-      'Switching tabs clears the current parsed preview — you would need to upload and parse again. Continue?',
+      'Switching tabs clears the current parsed preview - you would need to upload and parse again. Continue?',
       { confirmLabel: 'Discard & switch' });
     if (!ok) return;
   }
@@ -203,7 +203,7 @@ async function renderGdrivePanel() {
 
     if (!st.connected) {
       panel.innerHTML = `
-        <p>Connect your Google account to sync verification Docs straight from a Drive folder —
+        <p>Connect your Google account to sync verification Docs straight from a Drive folder -
            no download or .docx export needed.</p>
         <button class="btn-primary" style="margin-top:10px"
           onclick="window.location.href='/api/google/connect'">Connect Google Drive</button>`;
@@ -225,7 +225,7 @@ async function renderGdrivePanel() {
       <div id="gdrive-folder-name" class="text-muted" style="font-size:11px;margin-top:4px"></div>
       <p class="text-muted" style="font-size:11px;margin-top:6px">
         Reads every Google Doc, .docx, .md and “… test tracker.xlsx” file in the
-        folder and all its subfolders — shared folders and shortcuts included.
+        folder and all its subfolders - shared folders and shortcuts included.
         Subfolder names along a file's path become its tags.
       </p>`;
   } catch (err) {
@@ -290,7 +290,7 @@ async function handleImportDrop(event) {
 }
 
 async function doImportPreview(file) {
-  // Labels are set via textContent — pass the raw name (esc() would double-escape)
+  // Labels are set via textContent - pass the raw name (esc() would double-escape)
   const prog = showImportProgress('import-status', `Uploading ${file.name}…`);
   const fd = new FormData();
   fd.append('file', file);
@@ -321,7 +321,7 @@ async function doImportPreview(file) {
           <thead><tr><th>#</th><th>Action</th><th>Expected Result</th></tr></thead>
           <tbody>
             ${(result.parsed.steps||[]).map(s => `
-              <tr><td class="mono">${s.order}</td><td>${esc(s.action)}</td><td style="color:var(--text-secondary)">${esc(s.expectedResult||'—')}</td></tr>`).join('')}
+              <tr><td class="mono">${s.order}</td><td>${esc(s.action)}</td><td style="color:var(--text-secondary)">${esc(s.expectedResult||'-')}</td></tr>`).join('')}
           </tbody>
         </table>
       </div>` : ''}
@@ -340,7 +340,7 @@ async function doImportPreview(file) {
     document.getElementById('import-preview').classList.remove('hidden');
     prog.clear();
   } catch (err) {
-    prog.fail(esc(err.message));   // fail() renders HTML — escape server text
+    prog.fail(esc(err.message));   // fail() renders HTML - escape server text
   }
 }
 
@@ -454,12 +454,12 @@ async function processFolderFiles(files, fromDrop = false) {
     renderFolderPreview(_folderParsedItems, data.results);
     prog.clear();
   } catch (err) {
-    prog.fail(esc(err.message));   // fail() renders HTML — escape server text
+    prog.fail(esc(err.message));   // fail() renders HTML - escape server text
   }
 }
 
 function renderFolderPreview(items, allResults) {
-  // Anything that didn't parse is listed BY NAME with its reason — in a
+  // Anything that didn't parse is listed BY NAME with its reason - in a
   // 100-file import, "3 skipped" without saying which is useless.
   const skipped = allResults.filter(r => !r.ok);
   document.getElementById('folder-file-count').textContent =
@@ -471,7 +471,7 @@ function renderFolderPreview(items, allResults) {
       ${skipped.map(r => `
         <div style="display:flex;gap:8px;align-items:baseline;padding:2px 0">
           <span class="mono text-sm" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.relativePath || r.filename)}">${esc(r.filename)}</span>
-          <span class="text-muted text-sm">— ${esc(r.error || r.reason || 'unsupported')}</span>
+          <span class="text-muted text-sm">- ${esc(r.error || r.reason || 'unsupported')}</span>
         </div>`).join('')}
     </div>` : '';
 
@@ -504,7 +504,7 @@ async function saveFolderImport() {
     const failed = result.saved.filter(r => r.error);
     const saved  = result.saved.length - failed.length;
     if (failed.length) {
-      // Name the failures — a green toast claiming success would hide them.
+      // Name the failures - a green toast claiming success would hide them.
       toast(`Imported ${saved} verification(s); ${failed.length} failed: ${failed.map(f => f.title || '?').join(', ')}`, 'error', 8000);
     } else {
       toast(`Imported ${saved} verification(s)`, 'success');

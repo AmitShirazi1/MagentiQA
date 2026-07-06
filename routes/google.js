@@ -1,15 +1,15 @@
 /**
- * routes/google.js — Google Drive / Docs integration
+ * routes/google.js - Google Drive / Docs integration
  *
- * GET  /api/google/status         — { configured, connected, email, folderId }
- * GET  /api/google/connect        — start OAuth (browser navigation)
- * GET  /api/google/callback       — OAuth redirect target
- * POST /api/google/disconnect     — forget stored tokens
- * GET  /api/google/folders        — list subfolders of a folder ('root' = My Drive)
- * POST /api/google/folders        — create a subfolder → { id, name }
- * GET  /api/google/folder-info    — resolve folder URL/ID → { id, name }
- * POST /api/google/sync           — list Docs in a folder, parse each via Docs API
- * POST /api/google/upload-report  — generate version PDF and upload it to Drive
+ * GET  /api/google/status         - { configured, connected, email, folderId }
+ * GET  /api/google/connect        - start OAuth (browser navigation)
+ * GET  /api/google/callback       - OAuth redirect target
+ * POST /api/google/disconnect     - forget stored tokens
+ * GET  /api/google/folders        - list subfolders of a folder ('root' = My Drive)
+ * POST /api/google/folders        - create a subfolder → { id, name }
+ * GET  /api/google/folder-info    - resolve folder URL/ID → { id, name }
+ * POST /api/google/sync           - list Docs in a folder, parse each via Docs API
+ * POST /api/google/upload-report  - generate version PDF and upload it to Drive
  */
 
 const express = require('express');
@@ -96,7 +96,7 @@ router.post('/disconnect', requireAuth, (req, res) => {
 
 router.get('/folders', requireAuth, async (req, res) => {
   try {
-    // 'sharedWithMe' is a virtual parent — folders shared with the user
+    // 'sharedWithMe' is a virtual parent - folders shared with the user
     if (req.query.parent === 'sharedWithMe') {
       return res.json({ ok: true, parent: 'sharedWithMe', folders: await google.listSharedFolders() });
     }
@@ -116,7 +116,7 @@ router.post('/folders', requireAuth, async (req, res) => {
     if (!name) return res.status(400).json({ error: 'Folder name required' });
     const rawParent = req.body.parent;
     if (rawParent === 'sharedWithMe') {
-      return res.status(400).json({ error: "Can't create a folder in “Shared with me” — open a folder first" });
+      return res.status(400).json({ error: "Can't create a folder in “Shared with me” - open a folder first" });
     }
     const parent = google.extractFolderId(rawParent) || 'root';
     const id = await google.findOrCreateFolder(parent, name);
@@ -157,7 +157,7 @@ router.post('/sync', requireAuth, async (req, res) => {
       const dir = f.pathSegments.join('/');
       try {
         if (f.mimeType === google.XLSX_MIME) {
-          // .xlsx setup tracker — download and parse, pair with its doc below
+          // .xlsx setup tracker - download and parse, pair with its doc below
           const tmpPath = path.join(IMPORT_DIR, `gdrive-${f.id}.xlsx`);
           await google.downloadFile(f.id, tmpPath);
           let tracker;
@@ -173,21 +173,21 @@ router.post('/sync', requireAuth, async (req, res) => {
 
         let parsed;
         if (f.mimeType === google.DOCX_MIME) {
-          // .docx stored in Drive — download and reuse the existing mammoth parser
+          // .docx stored in Drive - download and reuse the existing mammoth parser
           const tmpPath = path.join(IMPORT_DIR, `gdrive-${f.id}.docx`);
           await google.downloadFile(f.id, tmpPath);
           try { parsed = await parseDocxTest(tmpPath); }
           finally { try { fs.unlinkSync(tmpPath); } catch { /* best effort */ } }
-          // Parser falls back to the temp filename for the title — use the real one
+          // Parser falls back to the temp filename for the title - use the real one
           if (parsed.title === `gdrive-${f.id}`) parsed.title = f.name.replace(/\.docx$/i, '');
         } else if (google.MD_MIMES.includes(f.mimeType)) {
-          // .md stored in Drive — same parser as the folder import
+          // .md stored in Drive - same parser as the folder import
           const tmpPath = path.join(IMPORT_DIR, `gdrive-${f.id}.md`);
           await google.downloadFile(f.id, tmpPath);
           try { parsed = parseMarkdownTest(fs.readFileSync(tmpPath, 'utf-8'), f.name); }
           finally { try { fs.unlinkSync(tmpPath); } catch { /* best effort */ } }
         } else {
-          // Native Google Doc — read structured JSON via the Docs API
+          // Native Google Doc - read structured JSON via the Docs API
           parsed = parseGoogleDoc(await google.getDoc(f.id));
         }
 
@@ -242,7 +242,7 @@ router.post('/sync', requireAuth, async (req, res) => {
 // ── Version export (B): the PDF report → Drive ─────────────────────────────
 // Generates the same executed PDF report as the (A) download and uploads it to
 // the chosen Drive folder (default GOOGLE_EXPORT_FOLDER). This is the report,
-// WITH results — distinct from (C) export-version below, which writes blank
+// WITH results - distinct from (C) export-version below, which writes blank
 // templates.
 
 router.post('/upload-report', requireAuth, async (req, res) => {
@@ -253,12 +253,12 @@ router.post('/upload-report', requireAuth, async (req, res) => {
     const store  = google.loadStore();
     let folderId = google.extractFolderId(req.body.folder)
       || google.extractFolderId(process.env.GOOGLE_EXPORT_FOLDER) || store.folderId;
-    if (!folderId) return res.status(400).json({ error: 'No Drive folder set — run a sync first or provide a folder' });
+    if (!folderId) return res.status(400).json({ error: 'No Drive folder set - run a sync first or provide a folder' });
     folderId = await google.resolveFolderId(folderId);
 
     const report = await generateVersionReport(versionId);
     if (report.type !== 'pdf') {
-      return res.status(500).json({ error: `Could not generate the PDF — ${report.fallbackReason || 'unknown render error'}` });
+      return res.status(500).json({ error: `Could not generate the PDF - ${report.fallbackReason || 'unknown render error'}` });
     }
 
     const uploaded = await google.uploadPdf(folderId, report.path, report.filename);
@@ -279,7 +279,7 @@ router.post('/upload-report', requireAuth, async (req, res) => {
 // test tracker.xlsx", whose Status/Tester columns carry THIS version's outcomes
 // (latest execution per setup, falling back to the imported baseline). Files are
 // upserted: an existing same-name file in the same subfolder is updated in place
-// — so re-exporting an unchanged version reproduces the original folder.
+// - so re-exporting an unchanged version reproduces the original folder.
 router.post('/export-version', requireAuth, async (req, res) => {
   try {
     const { versionId, folder } = req.body;
@@ -291,7 +291,7 @@ router.post('/export-version', requireAuth, async (req, res) => {
     let folderId = google.extractFolderId(folder)
       || google.extractFolderId(process.env.GOOGLE_IMPORT_FOLDER)
       || store.folderId;
-    if (!folderId) return res.status(400).json({ error: 'No Drive folder set — choose a folder or set GOOGLE_IMPORT_FOLDER' });
+    if (!folderId) return res.status(400).json({ error: 'No Drive folder set - choose a folder or set GOOGLE_IMPORT_FOLDER' });
     folderId = await google.resolveFolderId(folderId);
 
     const vTests = db.versionTests.findAll({ versionId });
@@ -376,7 +376,7 @@ router.post('/export-version', requireAuth, async (req, res) => {
           const meta    = safeParse(t.setupMeta, {});
           const columns = safeParse(t.setupColumns, []);
           // Status/Tester come from THIS version's latest execution per setup
-          // (same rule as the PDF report), falling back to the stored baseline —
+          // (same rule as the PDF report), falling back to the stored baseline -
           // so exporting version A never shows verdicts recorded in version B.
           const latest = new Map();
           for (const ex of db.executions.findAll({ versionTestId: vt.id })) {
@@ -405,7 +405,7 @@ router.post('/export-version', requireAuth, async (req, res) => {
       }
     }
 
-    // Re-load before saving — getAccessToken() may have refreshed tokens mid-export.
+    // Re-load before saving - getAccessToken() may have refreshed tokens mid-export.
     const freshStore = google.loadStore();
     freshStore.folderId = folderId;
     google.saveStore(freshStore);

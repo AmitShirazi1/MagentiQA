@@ -1,7 +1,7 @@
 # Dependencies
 node_modules/
 
-# Secrets & credentials — never commit these
+# Secrets & credentials - never commit these
 .env
 .env.*
 !.env.example

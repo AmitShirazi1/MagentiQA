@@ -1,4 +1,4 @@
-// public/js/pages/trackers.js — "Setup Trackers" library
+// public/js/pages/trackers.js - "Setup Trackers" library
 // Lists setup-tracked verifications (the ones that own a setups table) with
 // their baseline coverage. Editing reuses the verification edit modal.
 

@@ -1,4 +1,4 @@
-// public/js/pages/approvals.js — Review queue
+// public/js/pages/approvals.js - Review queue
 
 async function renderApprovals(params = {}) {
   const el = document.getElementById('page-approvals');
@@ -35,19 +35,19 @@ async function renderApprovals(params = {}) {
                 ${approvals.map(a => `
                   <tr>
                     <td>
-                      <span class="bold">${esc(a.label || a.testTitle || '—')}</span>${a.scope === 'VERSION' ? ' <span class="tag">version</span>' : ''}
+                      <span class="bold">${esc(a.label || a.testTitle || '-')}</span>${a.scope === 'VERSION' ? ' <span class="tag">version</span>' : ''}
                       ${a.requesterName ? `<div class="t-meta">Requested by ${esc(a.requesterName)}</div>` : ''}
                     </td>
-                    <td>${esc(a.approverName || '—')}</td>
+                    <td>${esc(a.approverName || '-')}</td>
                     <td data-sort="${esc(a.status)}">${badge(a.status)}</td>
                     <td class="t-meta" data-sort="${a.createdAt || ''}">${relTimeTitled(a.createdAt)}</td>
-                    <td class="text-sm text-secondary">${esc(trunc(a.comment || '—', 40))}</td>
+                    <td class="text-sm text-secondary">${esc(trunc(a.comment || '-', 40))}</td>
                     <td>
                       ${a.status === 'PENDING' && ['ADMIN', 'APPROVER'].includes(currentUser?.role) ? `
                       <div class="btn-row">
                         <button class="btn-primary btn-sm" onclick="resolveApproval('${a.id}','APPROVED')">${ICONS.check} Approve</button>
                         <button class="btn-danger btn-sm" onclick="resolveApproval('${a.id}','REJECTED')">Reject</button>
-                      </div>` : '<span class="text-muted">—</span>'}
+                      </div>` : '<span class="text-muted">-</span>'}
                     </td>
                   </tr>`).join('')}
               </tbody>

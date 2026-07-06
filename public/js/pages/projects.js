@@ -1,4 +1,4 @@
-// public/js/pages/projects.js — Projects grid + version timeline
+// public/js/pages/projects.js - Projects grid + version timeline
 
 async function renderProjects(params = {}) {
   const el = document.getElementById('page-projects');
@@ -249,7 +249,7 @@ async function createVersion(projectId) {
     const result = await API.projects.createVersion(projectId, { name });
     closeModal();
     const msg = result.inheritedFrom
-      ? `Version ${name} created — ${result.inheritedCount || 0} tests inherited from ${result.inheritedFrom}`
+      ? `Version ${name} created - ${result.inheritedCount || 0} tests inherited from ${result.inheritedFrom}`
       : `Version ${name} created`;
     toast(msg, 'success');
     navigate('project-versions', { projectId });
@@ -268,10 +268,10 @@ async function deleteVersion(projectId, versionId, name) {
   } catch (err) { toast(err.message, 'error'); }
 }
 
-// MagentiQA has three distinct version exports — keep them clearly separate:
-//   (A) downloadReportPdf        — download the PDF report (results + approvals)
-//   (B) exportReportPdfToDrive   — push that same PDF report to a Drive folder
-//   (C) exportTemplatesToDrive   — push the verifications as blank .docx/.xlsx
+// MagentiQA has three distinct version exports - keep them clearly separate:
+//   (A) downloadReportPdf        - download the PDF report (results + approvals)
+//   (B) exportReportPdfToDrive   - push that same PDF report to a Drive folder
+//   (C) exportTemplatesToDrive   - push the verifications as blank .docx/.xlsx
 //                                  TEMPLATES (no results) to a Drive folder
 // (A) and (B) are the executed report; (C) is the un-executed template set.
 
@@ -312,7 +312,7 @@ async function exportReportPdfToDrive(versionId, btn) {
 }
 
 // (C) Export every verification as a blank TEMPLATE (no pass/fail) to Google
-// Drive — the inverse of a Drive folder import (tags become subfolders). The
+// Drive - the inverse of a Drive folder import (tags become subfolders). The
 // picker opens at the import default (where verification templates live).
 async function exportTemplatesToDrive(versionId, btn) {
   try {
@@ -326,7 +326,7 @@ async function exportTemplatesToDrive(versionId, btn) {
       startFolder: st.importFolder,
       onSelect: async ({ id, pathNames }) => {
         const ok = await confirmDialog('Export verification templates to Drive?',
-          `This writes each verification in this version as a blank .docx template — no pass/fail results (its tags become subfolders; setup-tracked verifications also get their .xlsx tracker) into “${pathNames}”. Existing files with the same name are updated in place. Continue?`,
+          `This writes each verification in this version as a blank .docx template - no pass/fail results (its tags become subfolders; setup-tracked verifications also get their .xlsx tracker) into “${pathNames}”. Existing files with the same name are updated in place. Continue?`,
           { confirmLabel: 'Export', danger: false });
         if (!ok) return;
         const original = btn ? btn.innerHTML : '';

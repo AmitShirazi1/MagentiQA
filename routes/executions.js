@@ -15,10 +15,10 @@ const { EVIDENCE_DIR, toStoredPath, resolveStoredPath } = require('../lib/storag
 if (!fs.existsSync(EVIDENCE_DIR)) fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
 
 // Every result the app understands, terminal or not. NOT_TESTED never reaches
-// here — it's a step-level state; a run must resolve to one of these.
+// here - it's a step-level state; a run must resolve to one of these.
 const RESULT_VALUES = ['PASSED', 'FAILED', 'BLOCKED', 'IN_PROGRESS', 'NOT_APPLICABLE'];
 
-// Runs *before* multer, so nothing is written to disk for a bogus execution id —
+// Runs *before* multer, so nothing is written to disk for a bogus execution id -
 // and the id used in the destination path is guaranteed to be a real record id,
 // not attacker-controlled path material.
 function validateExecutionParam(req, res, next) {
@@ -68,7 +68,7 @@ router.get('/', requireAuth, (req, res) => {
     const evidence = db.evidence.findAll({ executionId: ex.id });
     return {
       ...ex,
-      executorName: executor?.name || '—',
+      executorName: executor?.name || '-',
       signatures: sigs,
       evidenceCount: evidence.length,
     };
@@ -77,15 +77,15 @@ router.get('/', requireAuth, (req, res) => {
 });
 
 // ── Drafts (in-progress, unsigned step results) ───────────────────────────────
-// Drafts stay out of the formal record — they never touch signed executions, the
+// Drafts stay out of the formal record - they never touch signed executions, the
 // PDF report or the audit trail. But they are *shared*: one draft per
 // (versionTest, setup), which any user can open and continue, and which the live
 // version view reads to show In progress / Blocked (see lib/rollup.js). Whoever
 // eventually signs becomes the recorded performer, regardless of who edited the
 // draft. `userId` on the row records only the last editor. Evidence is not part
-// of a draft — only step results + notes/summary/deviations.
+// of a draft - only step results + notes/summary/deviations.
 
-// GET /api/executions/drafts?versionTestId=xxx — the shared drafts for a vt
+// GET /api/executions/drafts?versionTestId=xxx - the shared drafts for a vt
 router.get('/drafts', requireAuth, (req, res) => {
   const { versionTestId } = req.query;
   if (!versionTestId) return res.status(400).json({ error: 'versionTestId required' });
@@ -93,7 +93,7 @@ router.get('/drafts', requireAuth, (req, res) => {
   res.json(drafts);
 });
 
-// PUT /api/executions/draft — upsert the shared draft for (versionTest, setup)
+// PUT /api/executions/draft - upsert the shared draft for (versionTest, setup)
 router.put('/draft', requireAuth, (req, res) => {
   const { versionTestId, setupId, stepResults, summary, deviations, accumulatedMs } = req.body;
   if (!versionTestId) return res.status(400).json({ error: 'versionTestId required' });
@@ -134,7 +134,7 @@ router.get('/:id', requireAuth, (req, res) => {
   res.json({ ...ex, stepResults, signatures: sigs, evidence, executorName: executor?.name });
 });
 
-// POST /api/executions — create new execution (execute a test)
+// POST /api/executions - create new execution (execute a test)
 router.post('/', requireAuth, (req, res) => {
   const {
     versionTestId, result, swVersion, buildNumber, environment,
@@ -150,19 +150,19 @@ router.post('/', requireAuth, (req, res) => {
   const vt = db.versionTests.findById(versionTestId);
   if (!vt) return res.status(404).json({ error: 'VersionTest not found' });
 
-  // A setup-tracked verification with no setups has no executable units — a run
+  // A setup-tracked verification with no setups has no executable units - a run
   // would roll up to NOT_STARTED and never appear anywhere. Refuse clearly.
   const testDef = db.tests.findById(vt.testDefId);
   if (testDef && (testDef.type || 'STANDARD') === 'SETUP_TRACKED' && db.setups.count({ testId: vt.testDefId }) === 0) {
-    return res.status(400).json({ error: 'This setup-tracked verification has no setups yet — add setups before executing' });
+    return res.status(400).json({ error: 'This setup-tracked verification has no setups yet - add setups before executing' });
   }
 
   // Accumulated on-screen time this run took (banked across leave/continue, this
-  // setup only) — recorded on the run and folded into the unit's rolling average.
+  // setup only) - recorded on the run and folded into the unit's rolling average.
   const dur = Math.max(0, Number(durationMs) || 0);
 
-  // All writes for a signed run — execution, step results, status rollup,
-  // signature, audit, draft cleanup — land atomically: a crash can't leave a
+  // All writes for a signed run - execution, step results, status rollup,
+  // signature, audit, draft cleanup - land atomically: a crash can't leave a
   // half-recorded formal record.
   const { ex, sig } = db.transaction(() => {
 
@@ -184,7 +184,7 @@ router.post('/', requireAuth, (req, res) => {
     executedAt: new Date().toISOString(),
   });
 
-  // Save step results — default to PASS when overall result is PASSED,
+  // Save step results - default to PASS when overall result is PASSED,
   // but never overwrite an explicitly recorded step result (e.g. a FAIL
   // noted on a step of an otherwise-passing run must stay in the record).
   const allSteps = db.steps.findAll({ testId: vt.testDefId });
@@ -199,7 +199,7 @@ router.post('/', requireAuth, (req, res) => {
       });
     }
   } else if (result === 'PASSED') {
-    // No step results submitted — auto-create PASS for all steps
+    // No step results submitted - auto-create PASS for all steps
     for (const step of allSteps) {
       db.stepResults.create({
         executionId: ex.id,
@@ -223,7 +223,7 @@ router.post('/', requireAuth, (req, res) => {
 
     // Record this run's outcome on the setup: its verdict becomes the setup's
     // Status and the signer becomes its Tester. These are re-created as the
-    // Status / Tester columns on export — they are never part of the setup's
+    // Status / Tester columns on export - they are never part of the setup's
     // descriptive `data`.
     if (setupId) {
       const setup = db.setups.findOne({ testId: vt.testDefId, setupId });
@@ -258,7 +258,7 @@ router.post('/', requireAuth, (req, res) => {
     }
   }
 
-  // This run is now a permanent record — drop the shared in-progress draft(s)
+  // This run is now a permanent record - drop the shared in-progress draft(s)
   // for this (versionTest, setup) so re-opening starts clean for everyone. All
   // matches are removed to also clear any legacy per-user duplicate rows.
   db.executionDrafts.findAll({ versionTestId, setupId: setupId || null })
@@ -272,9 +272,9 @@ router.post('/', requireAuth, (req, res) => {
 
 // ── Signatures ────────────────────────────────────────────────────────────────
 
-// POST /api/executions/:id/sign — add a REVIEWED/APPROVED counter-signature.
+// POST /api/executions/:id/sign - add a REVIEWED/APPROVED counter-signature.
 // EXECUTED signatures are only ever created automatically when a run is
-// recorded (POST /), by the person who ran it — they can't be added here.
+// recorded (POST /), by the person who ran it - they can't be added here.
 router.post('/:executionId/sign', requireAuth, (req, res) => {
   const { meaning } = req.body;
   if (!['REVIEWED', 'APPROVED'].includes(meaning)) {
@@ -292,7 +292,7 @@ router.post('/:executionId/sign', requireAuth, (req, res) => {
   res.json(sig);
 });
 
-// GET /api/executions/:id/verify — verify signature integrity
+// GET /api/executions/:id/verify - verify signature integrity
 router.get('/:executionId/verify', requireAuth, (req, res) => {
   const sigs = db.signatures.findAll({ executionId: req.params.executionId });
   const results = sigs.map(s => ({ ...s, ...verify(s.id) }));
@@ -307,7 +307,7 @@ router.get('/:executionId/evidence', requireAuth, (req, res) => {
   res.json(evidence);
 });
 
-// POST /api/executions/:executionId/evidence — upload file
+// POST /api/executions/:executionId/evidence - upload file
 router.post('/:executionId/evidence', requireAuth, validateExecutionParam, upload.array('files', 20), (req, res) => {
   const { executionId } = req.params;
 
@@ -368,7 +368,7 @@ function safeEqual(a, b) {
 const CI_RESULTS = { SUCCESS: 'PASSED', PASSED: 'PASSED', FAILURE: 'FAILED', FAILED: 'FAILED', BLOCKED: 'BLOCKED' };
 
 // Executions submitted by CI are attributed to a dedicated, login-disabled
-// service account — never to a human who didn't run them.
+// service account - never to a human who didn't run them.
 function getCiUser() {
   let user = db.users.findOne({ username: 'ci@magentiqa.local' })
           || db.users.findOne({ username: 'ci@vms.local' });
@@ -384,13 +384,13 @@ function getCiUser() {
   return user;
 }
 
-// POST /api/executions/ci — Jenkins/CI webhook
+// POST /api/executions/ci - Jenkins/CI webhook
 router.post('/ci', (req, res) => {
   const apiKey = req.headers['x-api-key'] || req.headers['authorization']?.replace('Bearer ', '');
   const expectedKey = process.env.MAGENTIQA_CI_API_KEY || process.env.VMS_CI_API_KEY;
   // Fail closed: an unconfigured key disables the webhook instead of opening it.
   if (!expectedKey) {
-    return res.status(503).json({ error: 'CI webhook disabled — MAGENTIQA_CI_API_KEY is not configured' });
+    return res.status(503).json({ error: 'CI webhook disabled - MAGENTIQA_CI_API_KEY is not configured' });
   }
   if (!apiKey || !safeEqual(apiKey, expectedKey)) {
     return res.status(401).json({ error: 'Invalid API key' });
@@ -408,7 +408,7 @@ router.post('/ci', (req, res) => {
 
   const ciTestDef = db.tests.findById(vt.testDefId);
   if (ciTestDef && (ciTestDef.type || 'STANDARD') === 'SETUP_TRACKED' && db.setups.count({ testId: vt.testDefId }) === 0) {
-    return res.status(400).json({ error: 'This setup-tracked verification has no setups yet — add setups before executing' });
+    return res.status(400).json({ error: 'This setup-tracked verification has no setups yet - add setups before executing' });
   }
 
   const ciUser = getCiUser();

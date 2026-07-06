@@ -54,7 +54,7 @@ function decorateTest(t, { withSetups = true } = {}) {
 
 // ── Test Definitions ──────────────────────────────────────────────────────────
 
-// GET /api/tests — list all test definitions
+// GET /api/tests - list all test definitions
 router.get('/', requireAuth, (req, res) => {
   const { search, path: pathFilter, tag, type } = req.query;
   let tests = db.tests.query({ sortBy: 'testId', sortDir: 'asc' });
@@ -169,7 +169,7 @@ router.put('/:id', requireAuth, (req, res) => {
   res.json({ ...decorateTest(updated), steps: savedSteps });
 });
 
-// Destroys signed execution history everywhere the definition is linked — same
+// Destroys signed execution history everywhere the definition is linked - same
 // authority as reset/unlink: ADMIN or QA_ENGINEER.
 router.delete('/:id', requireAuth, requireRole('ADMIN', 'QA_ENGINEER'), (req, res) => {
   const before = db.tests.findById(req.params.id);
@@ -188,7 +188,7 @@ router.delete('/:id', requireAuth, requireRole('ADMIN', 'QA_ENGINEER'), (req, re
   res.json({ ok: true });
 });
 
-// POST /api/tests/:id/convert — switch a verification between STANDARD and
+// POST /api/tests/:id/convert - switch a verification between STANDARD and
 // SETUP_TRACKED. Standard→tracked seeds a setups table; tracked→standard strips
 // all setups but keeps the verification (fields + steps).
 router.post('/:id/convert', requireAuth, (req, res) => {
@@ -278,7 +278,7 @@ router.get('/version/:versionId', requireAuth, (req, res) => {
       const draft = draftBySetup.get(u.setupId || null);
       const signed = u.setupId ? u.execution : lastExec;
       let execMs = null;
-      // A draft's banked time only shows once the run has actual step marks —
+      // A draft's banked time only shows once the run has actual step marks -
       // otherwise merely opening a setup would display an "Execution time" on a
       // unit that still reads Not Started.
       const draftHasMarks = (draft?.stepResults || []).some(r => r.result);
@@ -308,7 +308,7 @@ router.get('/version/:versionId', requireAuth, (req, res) => {
   res.json(result);
 });
 
-// POST /api/tests/version/:versionId — add a test to a version
+// POST /api/tests/version/:versionId - add a test to a version
 router.post('/version/:versionId', requireAuth, (req, res) => {
   const { testDefId, configurations, assignedTo } = req.body;
   if (!testDefId) return res.status(400).json({ error: 'testDefId required' });
@@ -327,7 +327,7 @@ router.post('/version/:versionId', requireAuth, (req, res) => {
   res.status(201).json(vt);
 });
 
-// PUT /api/tests/version/:versionId/:vtId — only link metadata is writable.
+// PUT /api/tests/version/:versionId/:vtId - only link metadata is writable.
 // `status` in particular is derived from signed executions and must never be
 // set directly (it would fabricate a verdict with no run behind it).
 router.put('/version/:versionId/:vtId', requireAuth, (req, res) => {
@@ -342,7 +342,7 @@ router.put('/version/:versionId/:vtId', requireAuth, (req, res) => {
   res.json(updated);
 });
 
-// POST /api/tests/version/:versionId/:vtId/reset — wipe this verification's
+// POST /api/tests/version/:versionId/:vtId/reset - wipe this verification's
 // execution history in the version and return it to NOT_STARTED. Deletes signed
 // records, so it is limited to ADMIN / QA_ENGINEER.
 router.post('/version/:versionId/:vtId/reset', requireAuth, requireRole('ADMIN', 'QA_ENGINEER'), (req, res) => {
@@ -356,7 +356,7 @@ router.post('/version/:versionId/:vtId/reset', requireAuth, requireRole('ADMIN',
     db.versionTests.update(req.params.vtId, { status: 'NOT_STARTED', workflowState: 'DRAFT' });
   });
   removeFiles(files);   // only after the transaction committed
-  // Coverage just dropped — withdraw any auto-requested version sign-off that no
+  // Coverage just dropped - withdraw any auto-requested version sign-off that no
   // longer reflects 100% completion.
   autoRequestIfComplete(before.versionId, req.user.id, req);
   audit(req.user.id, 'RESET', 'versionTests', req.params.vtId, before,
@@ -364,13 +364,13 @@ router.post('/version/:versionId/:vtId/reset', requireAuth, requireRole('ADMIN',
   res.json({ ok: true, ...counts });
 });
 
-// DELETE /api/tests/version/:versionId/:vtId — unlinking destroys this link's
+// DELETE /api/tests/version/:versionId/:vtId - unlinking destroys this link's
 // signed history, so it carries the same role guard as reset.
 router.delete('/version/:versionId/:vtId', requireAuth, requireRole('ADMIN', 'QA_ENGINEER'), (req, res) => {
   const before = db.versionTests.findById(req.params.vtId);
   if (!before) return res.status(404).json({ error: 'Not found' });
   // Unlinking also drops this link's executions, signatures, evidence, drafts
-  // and approvals — otherwise they'd be orphaned.
+  // and approvals - otherwise they'd be orphaned.
   const files = [];
   db.transaction(() => deleteVersionTestCascade(req.params.vtId, files));
   removeFiles(files);   // only after the transaction committed

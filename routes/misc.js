@@ -28,14 +28,14 @@ const upload = multer({
 
 // ── Import ────────────────────────────────────────────────────────────────────
 
-// Multer wrote an uploaded file into storage/imports/ — remove it once parsed
+// Multer wrote an uploaded file into storage/imports/ - remove it once parsed
 // (the parsed content is what we keep; the raw upload would otherwise pile up).
 function discardUpload(file) {
   if (!file) return;
   try { fs.unlinkSync(file.path); } catch { /* already gone */ }
 }
 
-// POST /api/import/preview — parse one file and return structured preview (no save)
+// POST /api/import/preview - parse one file and return structured preview (no save)
 router.post('/import/preview', requireAuth, upload.single('file'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
 
@@ -93,7 +93,7 @@ function titleCase(s) {
   return (s || '').replace(/\b\w/g, c => c.toUpperCase());
 }
 
-// POST /api/import/folder — parse multiple files (folder upload), return array of results
+// POST /api/import/folder - parse multiple files (folder upload), return array of results
 // Client sends each file with its webkitRelativePath as the field name (or as multipart array).
 router.post('/import/folder', requireAuth, upload.array('files', 500), async (req, res) => {
   if (!req.files || req.files.length === 0) return res.status(400).json({ error: 'No files uploaded' });
@@ -161,7 +161,7 @@ router.post('/import/folder', requireAuth, upload.array('files', 500), async (re
       partner.parsed.tracker = tr.tracker;
       partner.trackerFile = tr.filename;
     } else {
-      // No matching docx/md — import the tracker as its own setup-tracked test
+      // No matching docx/md - import the tracker as its own setup-tracked test
       const parsed = trackerToParsed(trackerBaseName(tr.filename) || tr.tracker.name, tr.tracker);
       parsed.tags = [...new Set(tr.tagSegments)];
       parsed.sourceFile = tr.filename;
@@ -180,7 +180,7 @@ router.post('/import/folder', requireAuth, upload.array('files', 500), async (re
  * setups (replace-on-save). Returns { test, wasUpdated }.
  */
 /**
- * Upsert target: exact title match first (indexed), then case-insensitive — a
+ * Upsert target: exact title match first (indexed), then case-insensitive - a
  * standalone tracker's title is title-cased from its filename, which must still
  * find the docx-derived verification "All resolutions".
  */
@@ -201,7 +201,7 @@ function persistParsedTest(parsed, versionId, req) {
   if (tracker && existing && !(tracker.setups || []).length) {
     const existingSetups = db.setups.count({ testId: existing.id });
     if (existingSetups > 0) {
-      throw new Error(`Tracker for "${parsed.title}" parsed to 0 setups — refusing to replace the ` +
+      throw new Error(`Tracker for "${parsed.title}" parsed to 0 setups - refusing to replace the ` +
         `${existingSetups} existing setup(s). Check the tracker's header row (a "Test ID" column is expected).`);
     }
   }
@@ -222,7 +222,7 @@ function persistParsedTest(parsed, versionId, req) {
     test = db.tests.update(existing.id, {
       path:           parsed.path          || existing.path,
       // Like every other field: only replace tags when the import actually
-      // carries some — a docx re-import (docx has no tags) must not erase them.
+      // carries some - a docx re-import (docx has no tags) must not erase them.
       tags:           (parsed.tags || []).length ? JSON.stringify(parsed.tags) : (existing.tags || '[]'),
       description:    parsed.description   || existing.description,
       preconditions:  parsed.preconditions || existing.preconditions,
@@ -252,7 +252,7 @@ function persistParsedTest(parsed, versionId, req) {
     });
   }
 
-  // Replace steps only when the parsed item actually has steps — a tracker-only
+  // Replace steps only when the parsed item actually has steps - a tracker-only
   // re-import (no steps) must not wipe the verification's existing steps.
   if (Array.isArray(parsed.steps) && parsed.steps.length > 0) {
     for (const s of db.steps.findAll({ testId: test.id })) db.steps.delete(s.id);
@@ -275,7 +275,7 @@ function persistParsedTest(parsed, versionId, req) {
   return { test, wasUpdated: !!existing };
 }
 
-// POST /api/import/save — save one parsed test to DB
+// POST /api/import/save - save one parsed test to DB
 router.post('/import/save', requireAuth, async (req, res) => {
   const { parsed, versionId } = req.body;
   if (!parsed) return res.status(400).json({ error: 'parsed data required' });
@@ -292,7 +292,7 @@ router.post('/import/save', requireAuth, async (req, res) => {
   }
 });
 
-// POST /api/import/save-batch — save multiple parsed tests
+// POST /api/import/save-batch - save multiple parsed tests
 router.post('/import/save-batch', requireAuth, async (req, res) => {
   const { items, versionId } = req.body; // items = array of parsed objects
   if (!Array.isArray(items)) return res.status(400).json({ error: 'items array required' });
@@ -314,7 +314,7 @@ router.post('/import/save-batch', requireAuth, async (req, res) => {
 });
 
 // ── Export ────────────────────────────────────────────────────────────────────
-// Version export (A): download the PDF report — every verification with its
+// Version export (A): download the PDF report - every verification with its
 // pass/fail results plus the version approval. The two Drive exports live in
 // routes/google.js: (B) the same PDF report → Drive (POST /google/upload-report)
 // and (C) blank verification templates → Drive (POST /google/export-version).
@@ -322,7 +322,7 @@ router.post('/import/save-batch', requireAuth, async (req, res) => {
 router.get('/export/report/:versionId', requireAuth, async (req, res) => {
   try {
     const result = await generateVersionReport(req.params.versionId);
-    // Audited only after generation succeeded — the trail must not claim
+    // Audited only after generation succeeded - the trail must not claim
     // exports that returned a 500.
     audit(req.user.id, 'EXPORT', 'versions', req.params.versionId, null, { versionId: req.params.versionId }, req);
     if (result.type === 'pdf') {
@@ -353,7 +353,7 @@ router.get('/export/tests', requireAuth, (req, res) => {
 // Full application "image": consistent DB snapshot + storage + all code, zipped
 // into backups/magentiqa-backup_<timestamp>.zip. Admin-only.
 
-// POST /api/backup — create a new backup archive. Optional body { label }
+// POST /api/backup - create a new backup archive. Optional body { label }
 // appends a validated string to the filename (magentiqa-backup-<label>_<ts>.zip).
 router.post('/backup', requireAuth, requireRole('ADMIN'), async (req, res) => {
   const label = req.body?.label;
@@ -372,12 +372,12 @@ router.post('/backup', requireAuth, requireRole('ADMIN'), async (req, res) => {
   }
 });
 
-// GET /api/backups — list existing backup archives (newest first)
+// GET /api/backups - list existing backup archives (newest first)
 router.get('/backups', requireAuth, requireRole('ADMIN'), (req, res) => {
   res.json(listBackups());
 });
 
-// GET /api/backups/:name/download — download one archive
+// GET /api/backups/:name/download - download one archive
 router.get('/backups/:name/download', requireAuth, requireRole('ADMIN'), (req, res) => {
   const name = path.basename(req.params.name); // strip any path traversal
   if (!BACKUP_NAME_RE.test(name)) {
@@ -415,7 +415,7 @@ router.get('/audit', requireAuth, (req, res) => {
   res.json(result);
 });
 
-// GET /api/audit/:id — full detail for one audit entry
+// GET /api/audit/:id - full detail for one audit entry
 router.get('/audit/:id', requireAuth, (req, res) => {
   const log = db.auditLogs.findById(req.params.id);
   if (!log) return res.status(404).json({ error: 'Not found' });
@@ -428,7 +428,7 @@ router.get('/audit/:id', requireAuth, (req, res) => {
 // A user is treated as active unless explicitly deactivated (legacy rows have no flag).
 const isActive = (u) => u.active !== false;
 
-// True if `userId` is the only active ADMIN — used to guard against locking everyone out.
+// True if `userId` is the only active ADMIN - used to guard against locking everyone out.
 function isLastActiveAdmin(userId) {
   const admins = db.users.findAll({ role: 'ADMIN' }).filter(isActive);
   return admins.length === 1 && admins[0].id === userId;
@@ -445,7 +445,7 @@ router.get('/users', requireAuth, (req, res) => {
 // Build the invite link for a token. When PUBLIC_URL is set (e.g. the host's LAN
 // address, so invitees on other machines can reach this server) the link is
 // absolute; otherwise it's a site-relative path the browser resolves against its
-// own origin — which is only correct when the admin browses the same address the
+// own origin - which is only correct when the admin browses the same address the
 // invitee will use.
 function inviteUrl(token) {
   const base = (process.env.PUBLIC_URL || '').trim().replace(/\/+$/, '');
@@ -506,7 +506,7 @@ router.put('/users/:id', requireAuth, requireRole('ADMIN'), (req, res) => {
   res.json({ ...safe, active: isActive(updated) });
 });
 
-// Deactivate an account (soft — blocks login but preserves signatures & audit history).
+// Deactivate an account (soft - blocks login but preserves signatures & audit history).
 router.post('/users/:id/deactivate', requireAuth, requireRole('ADMIN'), (req, res) => {
   const user = db.users.findById(req.params.id);
   if (!user) return res.status(404).json({ error: 'Not found' });
@@ -556,11 +556,11 @@ router.get('/approvals', requireAuth, (req, res) => {
     if (a.scope === 'VERSION') {
       const version = db.versions.findById(a.versionId);
       const project = version ? db.projects.findById(version.projectId) : null;
-      const label   = version ? `${project?.name ? project.name + ' — ' : ''}${version.name}` : 'Version';
+      const label   = version ? `${project?.name ? project.name + ' - ' : ''}${version.name}` : 'Version';
       return {
         ...a, label, versionName: version?.name, projectName: project?.name,
         requesterName: requester?.name, resolverName: resolver?.name,
-        // Only a real resolver counts as the approver — a pending request has
+        // Only a real resolver counts as the approver - a pending request has
         // none (the requester must never be displayed as the approver).
         approverName: resolver?.name || null,
       };

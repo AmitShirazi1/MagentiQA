@@ -1,8 +1,8 @@
-# MagentiQA — User Guide
+# MagentiQA - User Guide
 
 Welcome to **MagentiQA**, a verification (test) management platform built around
 ISO 13485 / FDA design-control workflows. This guide walks you through the app
-from your first login to producing an audit-ready, electronically-signed report —
+from your first login to producing an audit-ready, electronically-signed report -
 no prior knowledge assumed.
 
 If you are setting the server up rather than using it, start with the
@@ -49,14 +49,14 @@ Project  →  Version  →  Verification (in that version)  →  Execution  → 
 - A **Verification** (also called a test definition) is a reusable procedure with
   steps. It gets an auto ID like `VT-0001`. It lives in your **Verifications
   library** and can be linked to many versions.
-- An **Execution** is one actual run of a verification against a version — you
+- An **Execution** is one actual run of a verification against a version - you
   mark each step pass/fail, attach evidence, and **electronically sign** it.
 - An **Approval** is an authority's **version-level sign-off** certifying the
   whole version's verification report.
 - Every meaningful action is written to an immutable **Audit Trail**.
 
 > **Two kinds of verification:** *Standard* (just steps) and *Setup-tracked*
-> (also carries a table of "setups" — the different conditions/configurations the
+> (also carries a table of "setups" - the different conditions/configurations the
 > test must be run under, e.g. hardware combinations). See
 > [Setup Trackers](#7-setup-trackers).
 
@@ -66,7 +66,7 @@ Project  →  Version  →  Verification (in that version)  →  Execution  → 
 
 Open the app in your browser (default **http://localhost:3000**).
 
-- Accounts are created by an administrator — there is no public sign-up. The
+- Accounts are created by an administrator - there is no public sign-up. The
   initial admin logs in with the seeded account `sysadmin` / `admin123` (change
   this password in a real deployment, via the account menu → **Change password**).
 - To add yourself, ask an admin to **invite** you. You'll receive a one-time link;
@@ -76,10 +76,10 @@ Open the app in your browser (default **http://localhost:3000**).
 
 Your login persists across server restarts, and the browser **Back/Forward**
 buttons work throughout the app. If your session ever expires mid-use, the app
-returns you to the login screen with a note — sign back in and continue. You can
+returns you to the login screen with a note - sign back in and continue. You can
 change your own password any time from the account menu (top-right) →
 **Change password**. Repeated failed login attempts are throttled for a few
-minutes — that's deliberate protection, just wait and retry.
+minutes - that's deliberate protection, just wait and retry.
 
 ---
 
@@ -96,41 +96,41 @@ The left sidebar is your main navigation:
 | **Import** | Bring in verifications from files or Google Drive |
 | **Approvals** | Review and approve/reject verification results |
 | **Audit Trail** | The immutable history of every action |
-| **Admin** | Users, data export, integrations, **backups** (administrators only — hidden for other roles) |
+| **Admin** | Users, data export, integrations, **backups** (administrators only - hidden for other roles) |
 
 The **top bar** adds three tools available on every page:
 
-- **Global search** — press **/** anywhere (or click the search box) to search
+- **Global search** - press **/** anywhere (or click the search box) to search
   pages and verifications by title or ID; picking a verification jumps to the
   library filtered to it.
-- **Notifications bell** — shows pending approvals for the roles that can resolve
+- **Notifications bell** - shows pending approvals for the roles that can resolve
   them (admins and approvers).
-- **Theme toggle** — switch between light and dark; also available in the
+- **Theme toggle** - switch between light and dark; also available in the
   account menu. Your choice is remembered on this device.
 
 ---
 
 ## 4. Dashboard
 
-The Dashboard is your **command center** for one version — built around what to
+The Dashboard is your **command center** for one version - built around what to
 do next, not just statistics. It greets you by name and notes how much has
 changed since your last visit. Pick the **project** and then the **version** from
 the two selectors at the top; the tag beside them (e.g. **Draft**, **In
 Verification**, **Verified**, **Released**) is that version's *workflow status*,
 set from the version's detail page. The Dashboard **remembers your last project
-and version** on this device — switch tabs and come back, or restart the app, and
+and version** on this device - switch tabs and come back, or restart the app, and
 it reopens right where you left off.
 
-**Continue where you left off** leads the page — a work queue grouped by what to
+**Continue where you left off** leads the page - a work queue grouped by what to
 act on:
 
 - Verifications **in progress**, with a **Resume** button and (for setup-tracked
   runs) how many setups are done.
-- **Investigate failures** — failed verifications, with **Review** and
+- **Investigate failures** - failed verifications, with **Review** and
   **Re-execute** actions.
-- **Unblock** — blocked verifications, with an **Open** button.
-- **Pending approvals** — items awaiting sign-off, linking to the Approvals page.
-- **Jump back in** — verifications you recently opened on this device.
+- **Unblock** - blocked verifications, with an **Open** button.
+- **Pending approvals** - items awaiting sign-off, linking to the Approvals page.
+- **Jump back in** - verifications you recently opened on this device.
 
 If nothing needs action, the queue shows an "all caught up" message.
 
@@ -138,7 +138,7 @@ If nothing needs action, the queue shows an "all caught up" message.
 above a progress bar, then a checklist of **Passed / Failed / Blocked**, topped by
 an overall verdict (**Ready for release**, **In progress**, or **At risk**).
 
-These progress figures are **unit-based** — each setup of a setup-tracked
+These progress figures are **unit-based** - each setup of a setup-tracked
 verification is counted on its own ("setup-verification couples"), so its setups
 split across passed / failed / blocked rather than collapsing into one *Partial*.
 **Coverage** is the share of units with a terminal verdict (**Passed + Failed +
@@ -173,17 +173,17 @@ Started*) and its **Default Setup** text, so you don't re-link everything or
 re-type the standard setup each release.
 
 Each version card has an **edit** (pencil) button to rename the version, change
-its status and edit its default setup, and — for ADMINs — a **delete** button that
+its status and edit its default setup, and - for ADMINs - a **delete** button that
 removes the version and all of its verification runs (this cascade can't be
 undone). The same edits are available from the version page via **Edit version**.
 
-The version page opens with a row of status cards — **Total, Not Started, In
+The version page opens with a row of status cards - **Total, Not Started, In
 Progress, Blocked, Failed, Passed**, plus an **N/A** card whenever any unit was
-signed *Not Applicable* — each marked by a coloured left accent (green passed,
+signed *Not Applicable* - each marked by a coloured left accent (green passed,
 red failed, blue in progress, grey not started). These count **execution
 units**: a standard verification is one unit, and **each setup of a setup-tracked
 verification is counted on its own**, so the totals here match the **Execution
-Progress** bar below them exactly. (There is no *Partial* card — a setup that
+Progress** bar below them exactly. (There is no *Partial* card - a setup that
 resolves partially doesn't exist; each setup is individually passed/failed/etc.
 *Partial* lives on only as a setup-tracked verification's rolled-up row badge.)
 The cards are also **filters**: click one to show only the matching units, and
@@ -196,7 +196,7 @@ statuses into one segmented chart, with a small *“% complete · % passed · %
 failed”* label at its left edge (hover any segment for its count).
 
 The **Verifications** list groups tests by tag. A standard verification is a
-single row; a **setup-tracked** one is an **expandable parent** — click its
+single row; a **setup-tracked** one is an **expandable parent** - click its
 chevron to reveal a nested sub-row per setup, each showing that setup's own status
 (draft-aware), who ran it, when, and an **Execute** button that jumps straight to
 that setup. Filtering by a status auto-expands the setup-tracked verifications
@@ -208,7 +208,7 @@ verification took in this version* (the actual time, not an average across
 versions): blank before it's started, the time the execution screen has been open
 so far while a run is in progress, and the total time up to signing once it's
 complete. For setup-tracked verifications this is filled on the individual **setup
-sub-rows** only — the collapsed parent row leaves it blank.
+sub-rows** only - the collapsed parent row leaves it blank.
 
 A setup-tracked verification's own badge **summarises its setups**: **Blocked** if
 any setup has a blocked step, otherwise **In Progress** if any setup is under way
@@ -219,7 +219,7 @@ until a setup is touched). So a verification never reads "Not Started" once any
 of its setups is in progress or blocked.
 
 A setup-tracked verification **with no setups defined yet** shows a clear warning
-row with an **Add setups** button instead of an Execute button — there is nothing
+row with an **Add setups** button instead of an Execute button - there is nothing
 to execute until its setups exist.
 
 **In Progress** and **Blocked** reflect work that's under way but not yet signed:
@@ -237,15 +237,15 @@ beneath a fixed introductory paragraph that is present in every report.
 
 When editing the text you can add headings the way you would in Markdown: start a
 line with `#` for a top-level heading, `##` for a sub-heading, and so on (up to
-`######`). The headings are rendered — larger and bold — both in this panel and in
+`######`). The headings are rendered - larger and bold - both in this panel and in
 the report's setup page, so you can structure a longer setup into labelled
 sections. Every other line is shown exactly as typed.
 
 From a version you can also:
 - **Add verifications** to the version (from the library).
 - **Download the PDF report**, **export the report to Drive**, or **export blank
-  templates to Drive** — three separate buttons (see [Reports & exports](#13-reports--exports)).
-- **Execute** a verification — the button's label tracks its status: **Execute**
+  templates to Drive** - three separate buttons (see [Reports & exports](#13-reports--exports)).
+- **Execute** a verification - the button's label tracks its status: **Execute**
   when it hasn't started, **Continue** while it's in progress or blocked, and
   **Re-execute** once it has a finished result. (Click the verification's title at
   any time to view its full content and last results.)
@@ -257,11 +257,11 @@ From a version you can also:
 - **Unlink** a verification from the version (the unlink icon on its row): it's
   removed from this version, along with its runs here, but stays in the library and
   in other versions.
-- **Edit version** — rename the version, set its workflow status, and edit the
+- **Edit version** - rename the version, set its workflow status, and edit the
   **Default Setup** text. (Renaming a version also renames its PDF report file,
   which is named after the project and version.)
 
-Deleting a project (ADMIN only) cascades to its versions and their executions —
+Deleting a project (ADMIN only) cascades to its versions and their executions -
 this is logged in the audit trail. Make a [backup](#16-backups--restore) first if
 in doubt.
 
@@ -278,7 +278,7 @@ grouped and searchable. Each definition has:
   editing a verification, the step editor is built for the keyboard: the action
   and expected-result boxes grow to fit and wrap long text (nothing is
   truncated), **Enter** inserts a new step right below the current one, and the
-  **arrow keys** move between boxes — left/right move through the text and cross
+  **arrow keys** move between boxes - left/right move through the text and cross
   into the next/previous box once the cursor reaches its end (or start), and
   up/down move line by line within a wrapped box, then jump to the same box in the
   step above or below from the first (or last) line. Drag a step by its grip
@@ -293,7 +293,7 @@ verifications by hand, or [import](#8-importing-verifications) them in bulk.
 The same definition can be linked into many versions; editing the definition
 updates it everywhere it's used.
 
-**Bulk actions** — tick the checkbox on any rows (or the header checkbox to
+**Bulk actions** - tick the checkbox on any rows (or the header checkbox to
 select all) and a toolbar appears: **Add to version** or **Remove from version**
 (pick the target from a list grouped by project), or **Delete** the selected
 definitions. Filtering or searching clears the selection.
@@ -302,7 +302,7 @@ definitions. Filtering or searching clears the selection.
 
 ## 7. Setup Trackers
 
-Some verifications must be performed under many **setups** — distinct conditions
+Some verifications must be performed under many **setups** - distinct conditions
 or configurations (for example, different hardware wiring combinations). A
 **setup-tracked** verification owns a dynamic table of these setups.
 
@@ -311,15 +311,15 @@ On the **Setup Trackers** page you can:
 - Edit its setups table. The descriptive columns from your source spreadsheet are
   preserved in order: **Test ID** (the setup's id, e.g. `TEST-HW-001`), any extra
   columns, and **Setup Details**. Clicking **+ Column** under **Setups** adds the
-  new column where extra columns belong — between **Test ID** and **Setup Details**.
+  new column where extra columns belong - between **Test ID** and **Setup Details**.
 - The **Status** and **Tester Name** columns are different: they aren't setup
-  details you fill in by hand, they're the **outcome** of running the setup — the
+  details you fill in by hand, they're the **outcome** of running the setup - the
   pass/fail verdict and who signed it. Importing a tracker that already has these
   filled in is treated exactly as if a tester had run the setup and signed it.
-- Each setup's **Test ID must be unique** — it's the identity that drafts and
+- Each setup's **Test ID must be unique** - it's the identity that drafts and
   executions attach to. If the editor holds duplicates, saving warns you first
   (duplicates get a "(2)" suffix so no two setups collapse onto each other).
-- See **coverage** at a glance — e.g. "7/10 setups passed" — both as a baseline
+- See **coverage** at a glance - e.g. "7/10 setups passed" - both as a baseline
   (from the table) and per-version (from executions tagged with a setup).
 
 You can **convert** any verification between *Standard* and *Setup-tracked*. When
@@ -332,16 +332,16 @@ covers, which feeds the per-version coverage numbers.
 
 Go to the **Import** page. There are three tabs:
 
-- **Single File** — upload one `.docx`, `.md`, or `.xlsx` file, preview the parsed
+- **Single File** - upload one `.docx`, `.md`, or `.xlsx` file, preview the parsed
   result, then **Save Verification**.
-- **Folder** — drag a whole folder; every supported file is parsed at once. **The
+- **Folder** - drag a whole folder; every supported file is parsed at once. **The
   folder structure becomes tags** (e.g. `Features/Login/test.md` → tag `Login`).
   Review the list, then **Import All**.
-- **Google Drive** — read documents straight from a Drive folder (see
+- **Google Drive** - read documents straight from a Drive folder (see
   [next section](#9-google-drive-sync-optional)).
 
 A progress bar tracks the upload and parsing, so a large file or folder never
-looks like a frozen page — wait for it to finish before reviewing the preview.
+looks like a frozen page - wait for it to finish before reviewing the preview.
 In a folder import, any file that couldn't be parsed is listed **by name with
 the reason** at the top of the preview, so nothing is silently skipped.
 Switching tabs while a parsed preview is open asks for confirmation first (the
@@ -349,26 +349,26 @@ preview would be discarded).
 
 **Supported formats:**
 
-- **`.md`** — front-matter or `# Title`, optional `## Configuration`, `## Files`,
+- **`.md`** - front-matter or `# Title`, optional `## Configuration`, `## Files`,
   `## Description`, `## Pre conditions` sections, and a `## Steps` section with a
   `| # | Action | Expected Result |` table or a numbered list.
-- **`.docx`** — a metadata table (`Test: <title>`, plus Configuration / Files /
+- **`.docx`** - a metadata table (`Test: <title>`, plus Configuration / Files /
   Description / Pre conditions rows) and a steps table.
-- **`.xlsx`** — a **setup tracker** spreadsheet (see below).
+- **`.xlsx`** - a **setup tracker** spreadsheet (see below).
 
 **Re-importing is safe:** a file whose title matches an existing verification
 **updates** that definition (keeping its `VT-xxxx` ID) instead of creating a
 duplicate.
 
 **Setup trackers (`.xlsx`):** a tracker is linked to its verification by file name
-in the same folder — `hardware setup.docx` ↔ `hardware setup test tracker.xlsx`.
+in the same folder - `hardware setup.docx` ↔ `hardware setup test tracker.xlsx`.
 On a folder/Drive import the two are paired automatically and the verification
 becomes setup-tracked. A tracker imported on its own attaches to (or creates) the
 verification of the same base name (the match is case-insensitive). Summary rows
 are ignored; parsing starts at the table header (found by its `Test ID` column)
 and **every column is captured**; date cells import as readable dates. A tracker
 whose header can't be recognised **fails with a clear error instead of
-importing empty** — a re-import can never silently wipe a verification's
+importing empty** - a re-import can never silently wipe a verification's
 existing setups.
 
 ---
@@ -376,7 +376,7 @@ existing setups.
 ## 9. Google Drive sync (optional)
 
 If your verifications live as **Google Docs / files in a Drive folder**, MagentiQA
-can read them directly — no manual download.
+can read them directly - no manual download.
 
 1. Import page → **Google Drive** tab → **Connect Google Drive** (one-time OAuth).
 2. Browse to the folder (shared folders, "Shared with me", and shortcuts are
@@ -386,24 +386,24 @@ can read them directly — no manual download.
    files in Drive are downloaded and run through the same parsers as a manual
    import. Subfolder names along each file's path become tags.
 
-**Export the PDF report to Drive** — the **PDF to Drive** button on a version
+**Export the PDF report to Drive** - the **PDF to Drive** button on a version
 uploads the version's full PDF report (results + approvals) into a Drive folder
 you choose; the picker opens at the configured export folder by default.
 
-**Export templates back to Drive** — the **Templates to Drive** button is the
+**Export templates back to Drive** - the **Templates to Drive** button is the
 inverse of import. It writes every verification as a blank `.docx` **template**
 (no pass/fail results): its **tags become the nested folders** that contain it,
 and setup-tracked verifications also get their `… test tracker.xlsx`. The `.docx`'s
 steps and fields are filled in while its Results, Comments and signature fields are
 left blank. The tracker keeps your columns in their original order and **fills the
-Status and Tester Name columns from how each setup was run** — the pass/fail you
+Status and Tester Name columns from how each setup was run** - the pass/fail you
 recorded and the name that signed it (blank for setups not yet run). You choose the
 destination (it defaults to your import folder); existing files with the same name
 are **updated in place**, so re-exporting an unchanged version leaves the folder
 identical, while edits and new verifications show up at export time.
 
 > Connecting Drive requires server-side OAuth credentials in `.env`. If the Drive
-> tab says it's not configured, ask your administrator — setup steps are in the
+> tab says it's not configured, ask your administrator - setup steps are in the
 > [README](README.md#google-drive-sync-optional).
 
 ---
@@ -413,7 +413,7 @@ identical, while edits and new verifications show up at export time.
 Executions happen **inside a version**. Open a project → version → click the
 verification you want to run.
 
-1. **Record an execution:** the screen is a focused two-column workspace — the
+1. **Record an execution:** the screen is a focused two-column workspace - the
    **test steps** fill the main column, with everything else (setup selector,
    step navigator, and side panels) in the right-hand column. Mark each **step**
    as passed/failed and add any observed results; each step's **expected result**
@@ -421,65 +421,65 @@ verification you want to run.
    software version under test is shown automatically (from the version); add a
    **summary** and note any **deviations** in the **Execution Details** panel.
 2. For a **setup-tracked** verification, the **Setups in this version** panel at
-   the top of the right column is your selector — each entry previews the setup's
+   the top of the right column is your selector - each entry previews the setup's
    Test ID, details, tester and status; click one to perform it. A setup's status
    reflects the latest state of work on it: live draft marks first (**In
-   progress**, or **Blocked** if any recorded step is blocked — even over an
+   progress**, or **Blocked** if any recorded step is blocked - even over an
    earlier signed result, since a re-execution in progress is the current
    truth), otherwise its signed **Passed/Failed/N&#8288;/&#8288;A** verdict,
    otherwise **Not performed**. (A compact briefing strip under the header shows
-   the selected setup's descriptive details — not its status or tester, which
-   are the outcome of running it.) Each setup is recorded **independently** —
-   your marks for one setup don't carry over to another — and is signed on its
+   the selected setup's descriptive details - not its status or tester, which
+   are the outcome of running it.) Each setup is recorded **independently** -
+   your marks for one setup don't carry over to another - and is signed on its
    own. The last entry, **Not setup-specific**, records a run without
    attributing it to any setup (it won't move the setup coverage).
 3. **Mark steps as passed** (above the steps) marks every step that has no
-   result yet as *Pass* in one click — steps you already recorded are left
+   result yet as *Pass* in one click - steps you already recorded are left
    untouched, so record the failures first and then sweep the rest.
 4. **Review & Sign** the execution. It unlocks only once **every step is Pass or
    Fail**; a step left **Blocked, Not Tested or unmarked** keeps it locked (a
    panel lists what still needs a result). The review dialog derives the
    **Overall Result** from your step marks; you can override it (Passed /
-   Failed / Blocked / In Progress / **N/A** — use N/A for a setup that doesn't
+   Failed / Blocked / In Progress / **N/A** - use N/A for a setup that doesn't
    apply, it counts as covered without passing or failing). Signing applies
    your **electronic signature** (FDA 21 CFR Part 11 style), shown as the
    verification's **"Verified By"** signature in the report. For a setup-tracked
-   verification it also records the setup's outcome — its **Status** column
-   becomes this run's verdict and its **Tester Name** column becomes your name —
+   verification it also records the setup's outcome - its **Status** column
+   becomes this run's verdict and its **Tester Name** column becomes your name -
    which is what reappears in an exported tracker.
 
 Your marks, notes, deviations and elapsed time **autosave continuously** as an
-in-progress draft — a small **Autosaved** indicator in the header confirms each
+in-progress draft - a small **Autosaved** indicator in the header confirms each
 save (and warns if saving starts failing). You can leave and pick up where you
 left off. Drafts are **shared**: a colleague can continue a run you started (and
 vice versa), and whoever finally signs is recorded as the performer. Until it's
-signed, the verification shows as **In Progress** on the version and dashboard —
-or **Blocked** if you've marked any step *Blocked* — so a blocker is visible to
+signed, the verification shows as **In Progress** on the version and dashboard -
+or **Blocked** if you've marked any step *Blocked* - so a blocker is visible to
 the whole team while you sort it out. Signing turns the draft into the
 permanent, e-signed execution and clears it.
 
-> **Attached evidence is the one thing that doesn't autosave** — files upload
+> **Attached evidence is the one thing that doesn't autosave** - files upload
 > when you Sign & Submit. If you try to leave with unsent files attached, the
 > app asks before discarding them.
 
 Each signature is an HMAC over the user, entity, timestamp, meaning **and a
-digest of the signed content**, so any later tampering with the record — the
-signature or the results themselves — is detectable. An execution's overall
+digest of the signed content**, so any later tampering with the record - the
+signature or the results themselves - is detectable. An execution's overall
 result rolls up into the version-test status and the dashboard.
 
 ---
 
 ## 11. Evidence
 
-While recording an execution you can **attach evidence** — screenshots, logs,
-videos, PDFs, etc. — either per step (each step card has an Evidence toggle) or
+While recording an execution you can **attach evidence** - screenshots, logs,
+videos, PDFs, etc. - either per step (each step card has an Evidence toggle) or
 as general evidence in the side panel. The files upload when you **Sign &
 Submit** and become part of the permanent record, stored on the server under
 `storage/evidence/<execution>/`.
 
 Afterwards, a signed run's evidence is a click away: the **Execution History**
 panel (on the execution screen) and the verification's **View** dialog both show
-an evidence-file link — click it to list the files with **Download** buttons.
+an evidence-file link - click it to list the files with **Download** buttons.
 Evidence on a signed execution can't be removed from the UI; it is part of the
 signed record (resetting or unlinking the verification removes the whole record,
 evidence included).
@@ -492,11 +492,11 @@ evidence included).
 
 ## 12. Approvals
 
-Approval is a **version-level sign-off** — an authority certifying that the
+Approval is a **version-level sign-off** - an authority certifying that the
 version was verified by all the verifications in its report.
 
 - **Requesting:** on a version, click **Request approval**. A request is also
-  created **automatically** once the version reaches **100% coverage** — every
+  created **automatically** once the version reaches **100% coverage** - every
   execution **unit** has a terminal verdict (Passed, Failed or N/A), which for a
   setup-tracked verification means *every one of its setups*. A version has at most
   one open request; if coverage later drops (including when a fresh in-progress
@@ -505,7 +505,7 @@ version was verified by all the verifications in its report.
   and approvers, in the dashboard work queue and the notification bell). An
   **ADMIN** or **APPROVER** can **Approve** or **Reject** (optionally with a
   comment). The queue shows who requested each sign-off; **Approve asks you to
-  confirm** — it applies your electronic signature, which can't be undone.
+  confirm** - it applies your electronic signature, which can't be undone.
 - **Approving signs the version.** It records the version's **"Approved By"**
   electronic signature, which fills the report's **Version Approval** box (name,
   date, hash). Each verification keeps its own **"Verified By"** signature from
@@ -516,25 +516,25 @@ version was verified by all the verifications in its report.
 
 ## 13. Reports & exports
 
-A version has **three distinct exports** — the buttons appear both on the version
+A version has **three distinct exports** - the buttons appear both on the version
 page and on each version card in a project:
 
-- **(A) Download PDF** — the audit-ready PDF for the version: a cover carrying
+- **(A) Download PDF** - the audit-ready PDF for the version: a cover carrying
   the Magentiq Eye logo, summary statistics, a results overview and the version
   approval, followed by the version's **Verification Setup** page (its Default
   Setup text) and then a detail page per verification. Each step's **Pass/Fail** is
   shown per verification; for a **setup-tracked** verification a step is rolled up
-  across all its setups — **Pass** if it passed in every setup, **Fail** if it
+  across all its setups - **Pass** if it passed in every setup, **Fail** if it
   failed in every setup, and **Partially Passed** if it passed in some and failed
   in others. The detail page also lists the verification's setups, each with its
   verdict (Passed / Failed / Blocked / Not Started) and tester. Rendered via a
   headless browser, falling back to a self-contained HTML file if none is
   available. This is the report **with** pass/fail results.
-- **(B) Export PDF to Drive** — the same PDF report, uploaded to a Google Drive
+- **(B) Export PDF to Drive** - the same PDF report, uploaded to a Google Drive
   folder you choose (the picker opens at the configured export folder by default).
-- **(C) Export templates to Drive** — every verification written back to Drive as a
+- **(C) Export templates to Drive** - every verification written back to Drive as a
   blank **template** (`.docx`, plus the `.xlsx` tracker for setup-tracked ones)
-  with **no** results — for reuse as the canonical source set. See
+  with **no** results - for reuse as the canonical source set. See
   [Google Drive sync](#9-google-drive-sync-optional) for details.
 
 The PDF's summary statistics read **Total → Not Started → In Progress → Blocked →
@@ -555,7 +555,7 @@ verification-relevant event: `CREATE`, `UPDATE`, `DELETE`, `RESET`, `EXECUTE`,
 `EXPORT`. Each entry records the user, timestamp, IP address, and a before/after
 diff. Click an entry for full detail. A free-text filter matches the user,
 action, entity and summary; the **action** dropdown narrows to one action type.
-Entries load 200 at a time, newest first — **Load older entries** at the bottom
+Entries load 200 at a time, newest first - **Load older entries** at the bottom
 pages further back.
 
 ---
@@ -565,21 +565,21 @@ pages further back.
 The **Admin** page is for administrators only (its sidebar entry is hidden for
 other roles). It shows:
 
-- **Users** — everyone in the system, their role, status (Active/Inactive), and when
+- **Users** - everyone in the system, their role, status (Active/Inactive), and when
   they joined. An **ADMIN** can **Edit Role**, **Reset password**, and
   **Deactivate** / **Reactivate** an account.
-- **Pending invites** (appears when any are outstanding) — copy an invite link again,
+- **Pending invites** (appears when any are outstanding) - copy an invite link again,
   or revoke it.
 - **Data Export** and **CI/CD** integration info.
-- **Backup & Restore** (ADMIN only) — see [next section](#16-backups--restore).
+- **Backup & Restore** (ADMIN only) - see [next section](#16-backups--restore).
 
 **Inviting a user (ADMIN).** Click **Invite user**, enter their name, username, and
-role, and create the invite. You'll get a single-use link (valid 7 days) — copy it
+role, and create the invite. You'll get a single-use link (valid 7 days) - copy it
 and send it to the person however you like. When they open it and set a password,
 their account is created and they're signed in.
 
 **Deactivating a user (ADMIN).** Deactivation blocks sign-in immediately but keeps
-the person's signatures and audit history intact (important for traceability) — so
+the person's signatures and audit history intact (important for traceability) - so
 prefer it over deletion when someone leaves. Reactivate to restore access. You can't
 deactivate or demote the only remaining active admin.
 
@@ -599,8 +599,8 @@ in the **Audit Trail**.
 
 ## 16. Backups & restore
 
-A **backup** is a single timestamped **zip image** of the whole application —
-database, all uploaded files, and the full application code — so you can recover
+A **backup** is a single timestamped **zip image** of the whole application -
+database, all uploaded files, and the full application code - so you can recover
 an earlier state after a bad change or a mistake (like a deleted project).
 
 **Create a backup (ADMIN):** Admin page → **Backup & Restore** → **Create
@@ -613,7 +613,7 @@ is inserted into the filename, right after `magentiqa-backup`:
 - No label → `magentiqa-backup_2026-06-09_15-03.zip`
 - Label `updated` → `magentiqa-backup-updated_2026-06-09_15-03.zip`
 
-Labels may contain **lowercase letters, numbers, `-` and `_` only** — no spaces,
+Labels may contain **lowercase letters, numbers, `-` and `_` only** - no spaces,
 capital letters, or other special characters. The input filters disallowed
 characters as you type and shows a live filename preview. Two backups made in the
 same minute get a numeric suffix, so nothing is ever overwritten.
@@ -651,7 +651,7 @@ Authorization: Bearer <MAGENTIQA_CI_API_KEY>     (or header: x-api-key: <key>)
 
 The webhook is **disabled until an administrator sets `MAGENTIQA_CI_API_KEY`**
 in the server's `.env`. Submitted runs are recorded under the dedicated
-**CI Service** account — never under a person. The request template is shown on
+**CI Service** account - never under a person. The request template is shown on
 the **CI/CD Integration** card on the Admin page; ask an administrator for the
 key and the `versionTestId` values.
 
@@ -663,15 +663,15 @@ key and the `versionTestId` values.
   [backup](#16-backups--restore), restore from it. Otherwise check the
   [Audit Trail](#14-audit-trail) to see exactly what changed and when.
 - **Why didn't my import create a new verification?** A file whose title matches an
-  existing one **updates** it (keeping the ID). That's intentional — re-importing
+  existing one **updates** it (keeping the ID). That's intentional - re-importing
   an edited document refreshes the definition rather than duplicating it.
 - **My PDF export came out as HTML.** No headless browser was found on the server;
   the app falls back to a self-contained HTML report. Ask your admin to install
   Chrome/Chromium for true PDFs.
-- **Back/Forward buttons** work everywhere — each page has its own URL.
+- **Back/Forward buttons** work everywhere - each page has its own URL.
 - **Who can do what?** See [Roles](#15-admin-users--roles). If a button is missing,
   your role probably doesn't allow that action.
 - **Is anything sent to the cloud?** No, unless you explicitly connect Google
   Drive. All data stays in the local SQLite database and the `storage/` folder,
-  and even the fonts are served by the app itself — the browser makes no
+  and even the fonts are served by the app itself - the browser makes no
   external requests.

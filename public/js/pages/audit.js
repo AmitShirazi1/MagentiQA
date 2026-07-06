@@ -1,4 +1,4 @@
-// public/js/pages/audit.js — Audit trail page
+// public/js/pages/audit.js - Audit trail page
 
 const AUDIT_ENTITY_LABELS = {
   tests: 'Verification',
@@ -27,7 +27,7 @@ const AUDIT_ACTION_COLORS = {
   UNLINK: 'badge-warn',
 };
 
-// Every action the server can write (lib/audit.js AUDITED_ACTIONS) — the filter
+// Every action the server can write (lib/audit.js AUDITED_ACTIONS) - the filter
 // offers them all, not just whichever happen to appear in the loaded page.
 const AUDIT_ACTIONS = ['CREATE', 'UPDATE', 'DELETE', 'RESET', 'EXECUTE', 'APPROVE', 'SIGN', 'IMPORT', 'EXPORT'];
 
@@ -214,9 +214,9 @@ function renderAuditDiff(before, after) {
             <tr style="${changed && before && after ? 'background:var(--brand-soft)' : ''}">
               <td class="mono" style="color:var(--text-muted)">${esc(k)}</td>
               ${before && after
-                ? `<td style="color:${changed ? 'var(--fail)' : 'var(--text-secondary)'}">${esc(trunc(bv || '—', 80))}</td>
-                   <td style="color:${changed ? 'var(--pass)' : 'var(--text-secondary)'}">${esc(trunc(av || '—', 80))}</td>`
-                : `<td>${esc(trunc(av || bv || '—', 120))}</td>`}
+                ? `<td style="color:${changed ? 'var(--fail)' : 'var(--text-secondary)'}">${esc(trunc(bv || '-', 80))}</td>
+                   <td style="color:${changed ? 'var(--pass)' : 'var(--text-secondary)'}">${esc(trunc(av || '-', 80))}</td>`
+                : `<td>${esc(trunc(av || bv || '-', 120))}</td>`}
             </tr>`).join('')}
         </tbody>
       </table>

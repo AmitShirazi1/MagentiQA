@@ -10,7 +10,7 @@ const { DEFAULT_SETUP_TEXT } = require('../lib/setups');
 /**
  * Version-view status counts, in **units**: each setup of a setup-tracked
  * verification is counted on its own (standard verifications count as one). No
- * PARTIAL bucket — setups resolve individually. `testCount` is the unit total.
+ * PARTIAL bucket - setups resolve individually. `testCount` is the unit total.
  */
 function statusCounts(versionId) {
   const u = versionUnitStats(versionId);
@@ -110,7 +110,7 @@ router.post('/:projectId/versions', requireAuth, (req, res) => {
   if (!db.projects.findById(projectId)) return res.status(404).json({ error: 'Project not found' });
   if (db.versions.findOne({ projectId, name })) return res.status(409).json({ error: 'Version name taken' });
 
-  // The new version inherits from the previous version of this project — its
+  // The new version inherits from the previous version of this project - its
   // tests and its default setup. The first version of a project has no
   // predecessor and falls back to the standard setup text.
   const prevVersion = db.versions

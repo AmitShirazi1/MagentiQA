@@ -1,4 +1,4 @@
-// public/js/pages/tests.js — Version detail, verifications library, execute views
+// public/js/pages/tests.js - Version detail, verifications library, execute views
 
 // Status badge for a verification row. Setup-tracked verifications append a
 // setup count so a partially-covered verification reads clearly:
@@ -19,13 +19,13 @@ function statusBadgeWithCount(vt) {
 // The version view counts *units*: a standard verification is one unit; each
 // setup of a setup-tracked verification is its own unit. These helpers keep the
 // hierarchical list, the KPI filters and the counts speaking the same vocabulary
-// (PASSED / FAILED / BLOCKED / IN_PROGRESS / NOT_STARTED — no PARTIAL at the unit
+// (PASSED / FAILED / BLOCKED / IN_PROGRESS / NOT_STARTED - no PARTIAL at the unit
 // level; PARTIAL survives only as a setup-tracked verification's rolled-up badge).
 function unitKey(status) {
   return ['PASSED', 'FAILED', 'BLOCKED', 'IN_PROGRESS', 'NOT_APPLICABLE'].includes(status) ? status : 'NOT_STARTED';
 }
 
-// Semantic sort rank for the Status column — parents sort by their rollup
+// Semantic sort rank for the Status column - parents sort by their rollup
 // status and setup rows by their unit status, so a shared numeric scale keeps
 // the two vocabularies from interleaving alphabetically.
 const STATUS_RANK = {
@@ -44,10 +44,10 @@ function vtIsTracked(vt) {
 }
 function cssEsc(s) { return (window.CSS && CSS.escape) ? CSS.escape(String(s)) : String(s); }
 // Debug "Execution time" column: format a duration in ms as a compact, readable
-// string (empty when there's no time — execution not started). Not an average —
+// string (empty when there's no time - execution not started). Not an average -
 // the actual time this unit took in this version.
 function fmtExecTime(ms) {
-  if (ms == null) return '<span class="text-muted">—</span>';
+  if (ms == null) return '<span class="text-muted">-</span>';
   const s = Math.round(ms / 1000);
   if (s < 60) return `${s}s`;
   const m = Math.floor(s / 60), rs = s % 60;
@@ -70,7 +70,7 @@ function vdExecBtn(vt, versionId, projectId, status, setupId) {
   const extra = setupId ? `,setupId:'${escJs(setupId)}'` : '';
   return `<button class="btn-secondary btn-sm" onclick="navigate('test-execute',{versionTestId:'${vt.id}',versionId:'${versionId}',projectId:'${projectId}'${extra}})">${ICONS.play} ${execActionLabel(status)}</button>`;
 }
-// Verification-level manage actions (reset / unlink) — never per-setup.
+// Verification-level manage actions (reset / unlink) - never per-setup.
 function vdManageBtns(vt, versionId, projectId, started) {
   // escJs, not esc: the title lands inside a single-quoted JS argument.
   const title = escJs(vt.test?.title || '');
@@ -83,21 +83,21 @@ function vdManageBtns(vt, versionId, projectId, started) {
 function vdRowsFor(vt, versionId, projectId) {
   const units = vtUnits(vt);
   const tags = (vt.test?.tags || []).slice(0, 3).map(t => `<span class="tag">${esc(t)}</span>`).join(' ');
-  const titleLink = `<span class="clickable-title" onclick="openTestContentModal('${vt.id}','${versionId}')">${esc(vt.test?.title || '—')}</span>`;
+  const titleLink = `<span class="clickable-title" onclick="openTestContentModal('${vt.id}','${versionId}')">${esc(vt.test?.title || '-')}</span>`;
 
-  // A setup-tracked verification with no setups has no executable units — show a
+  // A setup-tracked verification with no setups has no executable units - show a
   // clear warning row (executing it would record a run that never shows anywhere).
   if (vt.test?.type === 'SETUP_TRACKED' && !(vt.units || []).length) {
     return `
       <tr class="vd-top vd-leaf" data-vt="${vt.id}" data-status="NOT_STARTED">
-        <td class="mono">${esc(vt.test?.testId || '—')}</td>
+        <td class="mono">${esc(vt.test?.testId || '-')}</td>
         <td class="vd-title" title="${esc(vt.test?.title || '')}">${titleLink}</td>
         <td><div class="vd-actions">
           <button class="btn-secondary btn-sm" onclick="openEditTestModal('${vt.test?.id}')">${ICONS.edit} Add setups</button>
           ${vdManageBtns(vt, versionId, projectId, false)}
         </div></td>
         <td>${tags}</td>
-        <td colspan="3"><span class="text-muted text-sm">${ICONS.alert} No setups defined — add setups to make this verification executable</span></td>
+        <td colspan="3"><span class="text-muted text-sm">${ICONS.alert} No setups defined - add setups to make this verification executable</span></td>
       </tr>`;
   }
 
@@ -106,7 +106,7 @@ function vdRowsFor(vt, versionId, projectId) {
     const started = unitKey(st) !== 'NOT_STARTED';
     return `
       <tr class="vd-top vd-leaf" data-vt="${vt.id}" data-status="${unitKey(st)}">
-        <td class="mono">${esc(vt.test?.testId || '—')}</td>
+        <td class="mono">${esc(vt.test?.testId || '-')}</td>
         <td class="vd-title" title="${esc(vt.test?.title || '')}">${titleLink}</td>
         <td><div class="vd-actions">${vdExecBtn(vt, versionId, projectId, st, null)} ${vdManageBtns(vt, versionId, projectId, started)}</div></td>
         <td>${tags}</td>
@@ -122,7 +122,7 @@ function vdRowsFor(vt, versionId, projectId) {
       <tr class="vd-top vd-parent" data-vt="${vt.id}" data-unit-statuses="${statusesAttr}" data-rollup-status="${esc(vt.status || '')}">
         <td class="mono">
           <button class="vd-disclosure" onclick="toggleSetupRows('${vt.id}')" aria-label="Show setups" title="Show setups">${ICONS.chevR}</button>
-          ${esc(vt.test?.testId || '—')}
+          ${esc(vt.test?.testId || '-')}
         </td>
         <td class="vd-title" title="${esc(vt.test?.title || '')}">${titleLink}</td>
         <td><div class="vd-actions">${vdExecBtn(vt, versionId, projectId, vt.status, null)} ${vdManageBtns(vt, versionId, projectId, started)}</div></td>
@@ -135,8 +135,8 @@ function vdRowsFor(vt, versionId, projectId) {
     const detail = setupDetailFrom(u.setupData);
     return `
       <tr class="vd-setup-row" data-parent="${vt.id}" data-status="${unitKey(u.status)}" style="display:none">
-        <td class="mono vd-setup-id">${esc(u.setupId || '—')}</td>
-        <td class="vd-setup-detail" title="${esc(detail)}">${detail ? esc(detail) : '<span class="text-muted">—</span>'}</td>
+        <td class="mono vd-setup-id">${esc(u.setupId || '-')}</td>
+        <td class="vd-setup-detail" title="${esc(detail)}">${detail ? esc(detail) : '<span class="text-muted">-</span>'}</td>
         <td><div class="vd-actions">${vdExecBtn(vt, versionId, projectId, u.status, u.setupId)}</div></td>
         <td>${u.testerName ? `<span class="t-meta">${esc(u.testerName)}</span>` : ''}</td>
         <td data-sort="${statusRank(unitKey(u.status))}">${badge(u.status)}</td>
@@ -177,7 +177,7 @@ async function renderVersionDetail(params = {}) {
     _vdFilter = null;
 
     // KPI cards double as status filters. They count *units* (each setup on its
-    // own), matching the Execution Progress bar exactly — no Partial at unit level.
+    // own), matching the Execution Progress bar exactly - no Partial at unit level.
     const statsHtml = `
       <div class="kpi-grid" id="vd-kpis">
         ${kpiCard('Total', version.testCount,        { filter: true, status: 'ALL',         selected: true })}
@@ -275,7 +275,7 @@ async function renderVersionDetail(params = {}) {
   }
 }
 
-// Unlink a verification from this version — drops the link (and its runs in this
+// Unlink a verification from this version - drops the link (and its runs in this
 // Execute-button label reflects how far along the verification is:
 //   Not Started            → Execute
 //   In Progress / Blocked  → Continue
@@ -318,7 +318,7 @@ async function unlinkVerification(projectId, versionId, vtId, title) {
 async function requestVersionApproval(versionId, btn) {
   try {
     await API.requestVersionApproval(versionId);
-    toast('Approval requested — awaiting sign-off', 'success');
+    toast('Approval requested - awaiting sign-off', 'success');
     if (btn) btn.disabled = true;
   } catch (err) {
     toast(err.message, err.message && /already pending/i.test(err.message) ? 'info' : 'error');
@@ -358,7 +358,7 @@ function toggleSetupRows(vtId) {
 // Clicking a KPI card filters the grouped verification tables below by unit
 // status. A standard verification matches its own status; a setup-tracked one
 // matches (and auto-expands, showing only the matching setups) when any of its
-// setups is in that status. 'PARTIAL' is special — it has no unit-level card and
+// setups is in that status. 'PARTIAL' is special - it has no unit-level card and
 // arrives only from the dashboard's "Open in version view": it matches a
 // setup-tracked verification whose rolled-up status is PARTIAL (mixed setup
 // results) and reveals all of its setups. 'ALL' (Total) clears; re-clicking the
@@ -397,7 +397,7 @@ function filterVersionTests(status) {
   });
 
   // A filter that lit no card (PARTIAL) would otherwise look like an unexplained
-  // subset — show a note naming it, with a one-click way back to the full list.
+  // subset - show a note naming it, with a one-click way back to the full list.
   const note = document.getElementById('vd-filter-note');
   if (note) {
     if (_vdFilter && !cardMatched) {
@@ -409,7 +409,7 @@ function filterVersionTests(status) {
     }
   }
   // Collapse tag groups left with no matching verification under the active
-  // filter (check top-level rows — parents have no data-status of their own).
+  // filter (check top-level rows - parents have no data-status of their own).
   page.querySelectorAll('.test-group').forEach(g => {
     const anyVisible = [...g.querySelectorAll('tr.vd-top')]
       .some(tr => tr.style.display !== 'none');
@@ -446,17 +446,17 @@ async function openTestContentModal(vtId, versionId) {
 
     const stepsHtml = (test?.steps || []).map((s, i) => {
       const sr = stepResultMap[s.id] || {};
-      const res = sr.result || '—';
+      const res = sr.result || '-';
       return `<tr>
         <td class="mono">${s.order || i + 1}</td>
         <td>${esc(s.action)}</td>
-        <td class="text-secondary">${esc(s.expectedResult || '—')}</td>
-        <td>${res === '—' ? '<span class="text-muted">—</span>' : badge(res)}</td>
-        <td class="text-secondary">${esc(sr.actual || '—')}</td>
+        <td class="text-secondary">${esc(s.expectedResult || '-')}</td>
+        <td>${res === '-' ? '<span class="text-muted">-</span>' : badge(res)}</td>
+        <td class="text-secondary">${esc(sr.actual || '-')}</td>
       </tr>`;
     }).join('');
 
-    openModal(`${test?.testId} — ${test?.title}`, `
+    openModal(`${test?.testId} - ${test?.title}`, `
       ${test?.description ? `<p class="text-secondary" style="margin:0 0 14px;line-height:1.55;white-space:pre-wrap">${esc(test.description)}</p>` : ''}
       <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;align-items:center">
         ${badge(vt.status)}
@@ -541,7 +541,7 @@ async function openAddTestToVersionModal(versionId, projectId) {
     <div class="field-group">
       <label for="add-test-select">Select Test</label>
       <select id="add-test-select" size="8" style="height:220px">
-        ${available.map(t => `<option value="${t.id}" data-text="${esc((t.testId + ' ' + t.title + ' ' + (t.path || '')).toLowerCase())}">[${esc(t.testId)}] ${esc(t.title)} — ${esc(t.path)}</option>`).join('')}
+        ${available.map(t => `<option value="${t.id}" data-text="${esc((t.testId + ' ' + t.title + ' ' + (t.path || '')).toLowerCase())}">[${esc(t.testId)}] ${esc(t.title)} - ${esc(t.path)}</option>`).join('')}
       </select>
     </div>
     ${available.length === 0 ? '<p class="text-muted text-sm">All tests are already in this version.</p>' : ''}
@@ -631,7 +631,7 @@ async function renderTests(params = {}) {
         </div>
       </div>`;
 
-    // Re-apply an active filter — a deep-linked search (e.g. arriving from
+    // Re-apply an active filter - a deep-linked search (e.g. arriving from
     // global search) or the search/path preserved across an edit or delete.
     if (params.search || params.path) filterTestLibrary();
   } catch (err) {
@@ -702,7 +702,7 @@ async function filterTestLibrary() {
     const tests = await API.tests.list({ search, path });
     if (gen !== _testFilterGen) return;
     target.innerHTML = renderTestTable(tests);
-    onVerifSelect();   // selection resets on re-render — refresh the bulk bar
+    onVerifSelect();   // selection resets on re-render - refresh the bulk bar
   } catch (err) {
     if (gen === _testFilterGen) target.innerHTML = `<div class="form-error">${ICONS.alert} ${esc(err.message)}</div>`;
   }
@@ -990,7 +990,7 @@ function focusStepField(el, where) {
 // so ↑/↓ only leave the box from its top/bottom edge and otherwise move line by
 // line as usual. A hidden mirror reproduces the textarea's exact wrapping, then we
 // compare the caret's vertical position against zero-width markers pinned to the
-// first and last lines — no line-height or first-line-offset guesswork.
+// first and last lines - no line-height or first-line-offset guesswork.
 function stepCaretLine(el) {
   const pos = el.selectionStart;
   const cs = getComputedStyle(el);
@@ -1084,7 +1084,7 @@ function idColIndex(cols)      { const i = cols.findIndex(c => /^test\s*id$/i.te
 function initSetupModel(columns, setups) {
   const cols = (columns && columns.length) ? [...columns] : [...DEFAULT_SETUP_COLUMNS];
   const sIdx = statusColIndex(cols), tIdx = testerColIndex(cols);
-  // Status and Tester aren't part of `data` — they're the setup's recorded
+  // Status and Tester aren't part of `data` - they're the setup's recorded
   // verdict/signer, surfaced into their own columns here.
   _setupModel = {
     columns: cols,
@@ -1123,7 +1123,7 @@ function renderSetupEditor(containerId) {
                 ci === sIdx
                   ? `<select class="setup-cell" onchange="setupSetCell(${ri},${ci},this.value)">
                        ${['', 'PASSED', 'FAILED', 'PENDING'].map(o =>
-                         `<option value="${o}" ${o === (row[ci] || '') ? 'selected' : ''}>${o || '—'}</option>`).join('')}
+                         `<option value="${o}" ${o === (row[ci] || '') ? 'selected' : ''}>${o || '-'}</option>`).join('')}
                      </select>`
                   : `<input class="setup-cell" value="${esc(row[ci] || '')}" oninput="setupSetCell(${ri},${ci},this.value)">`
               }</td>`).join('')}
@@ -1163,7 +1163,7 @@ function collectSetupData() {
     .filter(row => row.some(v => (v || '').trim()))
     .map((row, ri) => {
       // Status / Tester are recorded as the setup's verdict / signer, not as
-      // descriptive `data` — exclude them here (they re-appear as columns on export).
+      // descriptive `data` - exclude them here (they re-appear as columns on export).
       const data = {};
       cols.forEach((c, ci) => { if (ci !== sIdx && ci !== tIdx) data[c] = (row[ci] || '').trim(); });
       const setupId = (row[idIdx] || '').trim() || `Setup ${ri + 1}`;
@@ -1184,7 +1184,7 @@ function collectSetupData() {
 
 // If the setups editor holds duplicate (or blank) Test IDs the server will
 // silently rename them ("X (2)"), changing the identity that keys drafts and
-// executions — warn before saving so the rename is never a surprise.
+// executions - warn before saving so the rename is never a surprise.
 async function confirmSetupIdRenames(collected) {
   const seen = new Set();
   const dupes = new Set();
@@ -1209,7 +1209,7 @@ async function convertTest(id, to) {
   }
   try {
     await API.tests.convert(id, to);
-    toast(to === 'SETUP_TRACKED' ? 'Now a setup-tracked test — add its setups' : 'Converted to standard test', 'success');
+    toast(to === 'SETUP_TRACKED' ? 'Now a setup-tracked test - add its setups' : 'Converted to standard test', 'success');
     closeModal();
     openEditTestModal(id);
   } catch (err) { toast(err.message, 'error'); }
@@ -1230,7 +1230,7 @@ function setupMatrixHtml(test) {
         <tbody>
           ${setups.map(s => `<tr>${cols.map((c, ci) =>
             ci === sIdx
-              ? `<td>${s.status ? badge(s.status) : '<span class="text-muted">—</span>'}</td>`
+              ? `<td>${s.status ? badge(s.status) : '<span class="text-muted">-</span>'}</td>`
               : ci === tIdx
               ? `<td>${esc(s.testerName || '')}</td>`
               : `<td>${esc((s.data && s.data[c]) || '')}</td>`
@@ -1397,11 +1397,11 @@ async function deleteTest(id) {
 // or '__none__'); switching the setup picker swaps the working set, and each setup
 // finalises into its own execution (keyed by setupId). In-progress marks are
 // autosaved as drafts (server-side, separate executionDrafts collection) so they
-// survive navigation — they're loaded on open and deleted once the run is signed.
+// survive navigation - they're loaded on open and deleted once the run is signed.
 //
 // Data contract is unchanged: step results map Pass/Fail/Blocked/Not Tested →
 // PASS/FAIL/BLOCKED/NOT_TESTED; per-step evidence uploads after create carry a
-// "Step N — …" description; the overall result is derived (and overridable).
+// "Step N - …" description; the overall result is derived (and overridable).
 
 let _exec = null;
 
@@ -1431,7 +1431,7 @@ function _stepStates() { return Object.values(curState().stepState); }
 // current setup's accumulatedMs and re-baselines, so it can be called repeatedly
 // (autosave, setup switch, leave, sign) without double-counting. Only the time a
 // setup is the selected one counts toward that setup; switching setups (or leaving)
-// closes the segment. Note: drafts are shared per (versionTest, setup) — if two
+// closes the segment. Note: drafts are shared per (versionTest, setup) - if two
 // users have the same run open at once, each banks against its own baseline and the
 // last draft write wins, so time may be under/over-counted in that rare case.
 function flushExecTiming() {
@@ -1443,7 +1443,7 @@ function flushExecTiming() {
 }
 
 // Persist the current setup's draft when the page is hidden (tab close / switch),
-// banking the open segment first — with keepalive so the request survives a tab
+// banking the open segment first - with keepalive so the request survives a tab
 // close. Timing then PAUSES (segmentStart = null) so hours spent in a background
 // tab are never banked into the execution-time average; it resumes from the
 // moment the tab becomes visible again. SPA navigation away is covered by
@@ -1475,7 +1475,7 @@ async function renderTestExecute(params = {}) {
     const test = vt.test;
     const steps = test?.steps || [];
 
-    // A setup-tracked verification with no setups can't be executed — a run would
+    // A setup-tracked verification with no setups can't be executed - a run would
     // roll up to NOT_STARTED and never appear anywhere. Send the user to fix it.
     if (test?.type === 'SETUP_TRACKED' && !(test.setups || []).length) {
       el.innerHTML = `<div class="page-body">${emptyState('No setups defined yet',
@@ -1489,9 +1489,9 @@ async function renderTestExecute(params = {}) {
 
     const execHistory = await API.executions.list(versionTestId);
     // Software version is derived from the version this verification belongs to
-    // (not entered by hand) — recorded on the execution for the audit trail.
+    // (not entered by hand) - recorded on the execution for the audit trail.
     const version = await API.projects.getVersion(projectId, versionId).catch(() => null);
-    // Shared in-progress drafts (per setup) for this verification — any user may
+    // Shared in-progress drafts (per setup) for this verification - any user may
     // have started or edited them; the signer becomes the recorded performer.
     const drafts = await API.executions.drafts(versionTestId).catch(() => []);
 
@@ -1505,7 +1505,7 @@ async function renderTestExecute(params = {}) {
     const setupColumns = test?.setupColumns || [];
 
     // Latest signed-execution result per setup in THIS version, and which setups
-    // already have an in-progress draft — used by the "Setups in this version"
+    // already have an in-progress draft - used by the "Setups in this version"
     // overview to show what's still to perform. execHistory is sorted newest-first.
     const execBySetup = {};
     for (const ex of execHistory) {
@@ -1620,7 +1620,7 @@ function setDraftStatus(state) {
   const map = {
     saving: ['Saving…', ''],
     saved:  ['Autosaved', 'ok'],
-    error:  ['Autosave failed — retrying on next change', 'err'],
+    error:  ['Autosave failed - retrying on next change', 'err'],
   };
   const [label, cls] = map[state] || ['', ''];
   el.textContent = label;
@@ -1640,7 +1640,7 @@ async function saveDraftNow(extra) {
       // Drafts are best-effort, but silent failure isn't: surface it once after
       // a few consecutive misses (e.g. server down) so work isn't lost unknowingly.
       setDraftStatus('error');
-      if (++_draftFailures === 3) toast('Autosave is failing — check your connection before leaving this page', 'error');
+      if (++_draftFailures === 3) toast('Autosave is failing - check your connection before leaving this page', 'error');
     });
   try { await _draftInflight; } finally { _draftInflight = null; }
 }
@@ -1653,7 +1653,7 @@ function execHeaderHtml(test, vt) {
         <a class="back-link" href="#" onclick="navigate('version-detail',{projectId:'${_exec.ids.projectId}',versionId:'${_exec.ids.versionId}'});return false">${ICONS.arrowL} Back to version</a>
       </div>
       <div class="exec-header-main">
-        <span class="exec-id-chip">${esc(test?.testId || '—')}</span>
+        <span class="exec-id-chip">${esc(test?.testId || '-')}</span>
         <span class="exec-title">${esc(test?.title || 'Execute Verification')}</span>
         <span id="exec-status-badge">${badge(vt.status)}</span>
         <div class="exec-header-context">
@@ -1702,7 +1702,7 @@ function progressStripHtml() {
 
 // ── Setup briefing ────────────────────────────────────────────────────────────
 // A compact, horizontal metadata strip pinned directly under the execution
-// header — it reflects the setup currently selected in the right-hand "Setups in
+// header - it reflects the setup currently selected in the right-hand "Setups in
 // this version" navigator (the single, authoritative selector). It carries no
 // controls of its own; switching setups happens in the sidebar.
 function setupBriefingHtml() {
@@ -1719,7 +1719,7 @@ function briefingItem(label, valueHtml, opts = {}) {
 }
 
 // Descriptive setup columns (everything that isn't the Test ID, Status, or
-// Tester column) — used by both the briefing strip and the sidebar navigator.
+// Tester column) - used by both the briefing strip and the sidebar navigator.
 function setupDetailText(s) {
   const cols = _exec.setupColumns;
   const sIdx = statusColIndex(cols), idIdx = idColIndex(cols), tIdx = testerColIndex(cols);
@@ -1745,15 +1745,15 @@ function renderBriefingGrid() {
       const cols = _exec.setupColumns.length ? _exec.setupColumns : Object.keys(s.data || {});
       const sIdx = statusColIndex(cols), tIdx = testerColIndex(cols);
       // The briefing describes the setup only. Its verdict (Status) and signer
-      // (Tester) are runtime outcomes — recorded via Review & Sign, not shown here.
+      // (Tester) are runtime outcomes - recorded via Review & Sign, not shown here.
       html = cols.map((c, i) => {
         if (i === sIdx || i === tIdx) return '';
         const raw = (s.data && s.data[c]) || '';
-        const value = raw ? esc(raw) : '<span class="text-muted">—</span>';
+        const value = raw ? esc(raw) : '<span class="text-muted">-</span>';
         return briefingItem(c, value, { wide: raw.length > 42 });
       }).join('');
     } else {
-      html = '<p class="text-muted text-sm">No specific setup — this run won’t be attributed to a setup.</p>';
+      html = '<p class="text-muted text-sm">No specific setup - this run won’t be attributed to a setup.</p>';
     }
   } else {
     const t = _exec.test || {};
@@ -1810,7 +1810,7 @@ function preconditionsHtml(text) {
     <div class="precond-panel">
       <div class="precond-icon">${ICONS.info}</div>
       <div class="precond-body">
-        <div class="precond-title">Preconditions — must be true before execution</div>
+        <div class="precond-title">Preconditions - must be true before execution</div>
         <div class="precond-text">${esc(text)}</div>
       </div>
     </div>`;
@@ -1862,7 +1862,7 @@ function onStepNoteInput(i, val) {
   scheduleDraftSave();
 }
 
-// Set a step's result and reflect it on its card (no toggle, no progress refresh —
+// Set a step's result and reflect it on its card (no toggle, no progress refresh -
 // callers refresh progress so a batch can update once).
 function applyStepResult(stepId, i, result) {
   curState().stepState[stepId].result = result;
@@ -1947,7 +1947,7 @@ function _evidenceCount() {
 }
 
 // Unsent evidence across ALL setups of the open run (files live only in memory
-// until Sign & Submit) — used by the leave guards in app.js and beforeunload.
+// until Sign & Submit) - used by the leave guards in app.js and beforeunload.
 function execHasUnsentEvidence() {
   if (!_exec) return false;
   for (const state of Object.values(_exec.bySetup)) {
@@ -1970,7 +1970,7 @@ window.addEventListener('beforeunload', (e) => {
   if (execHasUnsentEvidence()) { e.preventDefault(); e.returnValue = ''; }
 });
 
-// ── General (non-step) evidence — side panel, current setup ───────────────────
+// ── General (non-step) evidence - side panel, current setup ───────────────────
 function onGeneralEvidencePick(e) { addGeneralEvidence(e.target.files); }
 function onGeneralEvidenceDrop(e) {
   e.preventDefault();
@@ -2016,7 +2016,7 @@ function updateExecProgress() {
   const states = _stepStates();
   const hasSteps = states.length > 0;
   const allRecorded = hasSteps && states.every(s => s.result);
-  // Signing requires EVERY step to be Pass or Fail — Blocked / Not Tested /
+  // Signing requires EVERY step to be Pass or Fail - Blocked / Not Tested /
   // unrecorded steps block the sign-off (per setup).
   const canSign = !hasSteps || states.every(s => s.result === 'PASS' || s.result === 'FAIL');
 
@@ -2051,14 +2051,14 @@ function signBlockedHtml() {
       <h3>Not ready to sign</h3>
     </div>
     <p class="text-sm text-secondary" style="margin-bottom:12px">
-      ${pending.length} step${pending.length === 1 ? '' : 's'} still need a <b>Pass</b> or <b>Fail</b> result —
+      ${pending.length} step${pending.length === 1 ? '' : 's'} still need a <b>Pass</b> or <b>Fail</b> result -
       Blocked, Not Tested and unrecorded steps can't be signed.
     </p>
     <div class="completion-issues">
       ${pending.map(x => `
         <div class="completion-issue">
           ${x.r ? badge(x.r) : '<span class="badge badge-not_started no-dot">Unmarked</span>'}
-          <span class="text-secondary" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Step ${x.s.order || x.i + 1} — ${esc(x.s.action)}</span>
+          <span class="text-secondary" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Step ${x.s.order || x.i + 1} - ${esc(x.s.action)}</span>
           <button class="btn-ghost btn-sm" onclick="scrollToStep(${x.i})">Go to step</button>
         </div>`).join('')}
     </div>`;
@@ -2066,7 +2066,7 @@ function signBlockedHtml() {
 
 // ── Setup coverage overview (which setups still need performing) ──────────────
 // Precedence mirrors the version view exactly (lib/rollup.js versionTestUnits /
-// draftMarkStatus) — the two must agree on every setup's displayed state:
+// draftMarkStatus) - the two must agree on every setup's displayed state:
 //   1. live draft marks override everything (a re-execution in progress shows
 //      In progress / Blocked even over an earlier signed result),
 //   2. otherwise the latest signed execution's result,
@@ -2114,7 +2114,7 @@ function renderSetupOverview() {
         const tester  = setupTesterName(s);
         return `
           <div class="setup-ov-item${s.setupId === _exec.currentSetupId ? ' current' : ''}"
-               onclick="selectSetup('${escJs(s.setupId)}')" title="${esc(s.setupId)} — click to execute">
+               onclick="selectSetup('${escJs(s.setupId)}')" title="${esc(s.setupId)} - click to execute">
             <div class="setup-ov-top">
               <span class="setup-ov-id">${esc(s.setupId)}</span>
               ${chip}
@@ -2125,7 +2125,7 @@ function renderSetupOverview() {
       }).join('')}
       <div class="setup-ov-item setup-ov-none${_exec.currentSetupId === null ? ' current' : ''}"
            onclick="selectSetup('')" title="Record a run not attributed to any setup">
-        <span class="setup-ov-id text-muted">— Not setup-specific —</span>
+        <span class="setup-ov-id text-muted">- Not setup-specific -</span>
       </div>
     </div>`;
 
@@ -2135,7 +2135,7 @@ function renderSetupOverview() {
   }
 }
 
-// Jump to a setup from the sidebar navigator — the single, authoritative
+// Jump to a setup from the sidebar navigator - the single, authoritative
 // selector for the run being executed.
 async function selectSetup(setupId) {
   await onSetupChange(setupId || null);
@@ -2295,7 +2295,7 @@ function toggleSideGroup(head) {
 
 // ── Evidence viewer ───────────────────────────────────────────────────────────
 // Lists a signed execution's evidence files with download links. Evidence is
-// part of the permanent record, so there is no delete here — viewing only.
+// part of the permanent record, so there is no delete here - viewing only.
 async function openEvidenceList(execId) {
   try {
     const evidence = await API.executions.evidence(execId);
@@ -2359,7 +2359,7 @@ function openReviewAndSign() {
         ${issues.map(x => `
           <div class="completion-issue">
             ${badge(x.r)}
-            <span class="text-secondary" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Step ${x.s.order || x.i + 1} — ${esc(x.s.action)}</span>
+            <span class="text-secondary" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Step ${x.s.order || x.i + 1} - ${esc(x.s.action)}</span>
           </div>`).join('')}
       </div>` : ''}
 
@@ -2370,7 +2370,7 @@ function openReviewAndSign() {
         <div class="text-sm text-secondary mono">${esc(_exec.swVersion)}</div>
       </div>` : ''}
       <div class="field-group span-2">
-        <label for="review-result">Overall Result <span class="label-hint">derived from step results — override if needed</span></label>
+        <label for="review-result">Overall Result <span class="label-hint">derived from step results - override if needed</span></label>
         <select id="review-result">
           ${resultOptions.map(o => `<option value="${o}" ${o === overall ? 'selected' : ''}>${badgeLabel(o)}</option>`).join('')}
         </select>
@@ -2379,7 +2379,7 @@ function openReviewAndSign() {
     </div>
 
     <div class="sig-block">
-      <div class="sig-meaning">Electronic signature — VERIFIED BY</div>
+      <div class="sig-meaning">Electronic signature - VERIFIED BY</div>
       <div class="sig-name">${esc(_testerName())}</div>
       <div class="sig-date">Recorded at submission · appears as "Verified By" on this verification in the report</div>
     </div>
@@ -2461,7 +2461,7 @@ async function submitExecution() {
 }
 
 // Upload per-step evidence (description carries the step attribution) then
-// general evidence — for the current setup's run. One request per step keeps the
+// general evidence - for the current setup's run. One request per step keeps the
 // per-step description. Each batch is cleared as soon as it lands, so a retry
 // after a mid-way failure only sends what's still missing (never duplicates).
 async function uploadAllEvidence(execId) {
@@ -2472,7 +2472,7 @@ async function uploadAllEvidence(execId) {
     if (!files.length) continue;
     const fd = new FormData();
     files.forEach(f => fd.append('files', f));
-    fd.append('description', `Step ${s.order || i + 1} — ${trunc(s.action, 40)}`);
+    fd.append('description', `Step ${s.order || i + 1} - ${trunc(s.action, 40)}`);
     await API.executions.uploadEvidence(execId, fd);
     st[s.id].evidence = [];
   }

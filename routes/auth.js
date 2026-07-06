@@ -17,7 +17,7 @@ function findValidInvite(token) {
 // ── Login throttle ────────────────────────────────────────────────────────────
 // In-memory, per (IP, username): after MAX_FAILS consecutive failures within
 // WINDOW_MS, further attempts are rejected until the window expires. Reset on
-// success. In-process state is acceptable here — the app is a single process.
+// success. In-process state is acceptable here - the app is a single process.
 const MAX_FAILS = 5;
 const WINDOW_MS = 15 * 60 * 1000;
 const loginFails = new Map(); // key → { count, firstAt }
@@ -61,7 +61,7 @@ router.post('/login', async (req, res) => {
   const { username, password } = req.body;
   const key = throttleKey(req, username);
   if (isThrottled(key)) {
-    return res.status(429).json({ error: 'Too many failed attempts — try again in a few minutes' });
+    return res.status(429).json({ error: 'Too many failed attempts - try again in a few minutes' });
   }
   try {
     const user = await loginUser(username, password);
@@ -76,14 +76,14 @@ router.post('/login', async (req, res) => {
   }
 });
 
-// GET /api/auth/invite/:token — public: validate an invite link before sign-up.
+// GET /api/auth/invite/:token - public: validate an invite link before sign-up.
 router.get('/invite/:token', (req, res) => {
   const invite = findValidInvite(req.params.token);
   if (!invite) return res.status(404).json({ error: 'This invitation is invalid or has expired' });
   res.json({ name: invite.name, username: invite.username, role: invite.role });
 });
 
-// POST /api/auth/invite/:token/accept — invitee sets a password; account is created.
+// POST /api/auth/invite/:token/accept - invitee sets a password; account is created.
 router.post('/invite/:token/accept', async (req, res) => {
   try {
     const invite = findValidInvite(req.params.token);
@@ -118,7 +118,7 @@ router.post('/logout', (req, res) => {
   });
 });
 
-// POST /api/auth/password — self-service password change (authenticated).
+// POST /api/auth/password - self-service password change (authenticated).
 router.post('/password', requireAuth, async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body;

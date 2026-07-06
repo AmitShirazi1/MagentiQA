@@ -3,7 +3,7 @@
    ─────────────────────────────────────────────────────────────────────────────
    Token-driven design system. All colors, spacing, and typography flow from
    the custom properties below. Two themes: light (default) and dark, switched
-   via [data-theme] on <html>. Brand accent: magenta #C026D3, used sparingly —
+   via [data-theme] on <html>. Brand accent: magenta #C026D3, used sparingly -
    active nav, primary actions, links, focus states, selected highlights.
    ════════════════════════════════════════════════════════════════════════════ */
 
@@ -12,7 +12,7 @@
   --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, 'Courier New', monospace;
 
-  /* Brand — magenta scale (identical anchors across themes; text tints vary) */
+  /* Brand - magenta scale (identical anchors across themes; text tints vary) */
   --brand:        #C026D3;
   --brand-hover:  #A21CAF;
   --brand-active: #86198F;
@@ -22,7 +22,7 @@
   --ring:         rgba(192, 38, 211, 0.45);
   --ring-soft:    rgba(192, 38, 211, 0.18);
 
-  /* Light theme — layered neutrals (app bg → secondary surface → white cards) */
+  /* Light theme - layered neutrals (app bg → secondary surface → white cards) */
   --bg-base:      #F4F5F7;
   --bg-surface:   #FFFFFF;
   --bg-elevated:  #F2F4F7;
@@ -47,7 +47,7 @@
   --pass-dim:     #E8F7EE;
   --fail:         #D92D20;
   --fail-dim:     #FEF0EF;
-  /* Blocked is a dark red — distinct from Failed (bright red). Derived from
+  /* Blocked is a dark red - distinct from Failed (bright red). Derived from
      --fail so it adapts to the active theme. */
   --blocked:      color-mix(in srgb, var(--fail) 65%, #000);
   --blocked-dim:  color-mix(in srgb, var(--fail) 14%, transparent);
@@ -59,7 +59,7 @@
   --purple-dim:   #F2EDFD;
   --neutral-dim:  #EEF0F4;
 
-  /* Chart palette — restrained: magenta, blue, green, red, amber, neutral */
+  /* Chart palette - restrained: magenta, blue, green, red, amber, neutral */
   --chart-1: #C026D3;
   --chart-2: #2E6FE8;
   --chart-3: #1FA45B;
@@ -85,7 +85,7 @@
 }
 
 [data-theme="dark"] {
-  /* Dark theme — layered charcoal & slate (never pure black) */
+  /* Dark theme - layered charcoal & slate (never pure black) */
   --bg-base:      #131519;
   --bg-surface:   #1A1D23;
   --bg-elevated:  #22262E;
@@ -408,7 +408,7 @@ strong { font-weight: 600; }
 .nav-item:hover { background: var(--bg-hover); color: var(--text-primary); text-decoration: none; }
 .nav-item svg { flex-shrink: 0; opacity: 0.85; }
 
-/* Active: magenta accent bar + tinted background — strong location awareness */
+/* Active: magenta accent bar + tinted background - strong location awareness */
 .nav-item.active {
   background: var(--brand-soft);
   color: var(--brand-text);
@@ -541,7 +541,7 @@ strong { font-weight: 600; }
 }
 .kpi-sub { font-size: 11.5px; color: var(--text-muted); margin-top: 3px; }
 
-/* Color is applied to the indicator dot, not the number — except brand/selected */
+/* Color is applied to the indicator dot, not the number - except brand/selected */
 .kpi-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .kpi-card.tone-pass  .kpi-dot { background: var(--pass); }
 .kpi-card.tone-fail  .kpi-dot { background: var(--fail); }
@@ -554,7 +554,7 @@ strong { font-weight: 600; }
 .kpi-card.tone-brand .kpi-value { color: var(--brand-text); }
 
 /* ── Interactive filter KPI cards ──────────────────────────────────────────────
-   Each KPI doubles as a filter toggle. Kept clean and white — the semantic state
+   Each KPI doubles as a filter toggle. Kept clean and white - the semantic state
    reads from a crisp 4px left accent rail plus a color-matched value, never a
    filled background. Selected = a subtle elevated surface with a full-height
    rail, so toggling never shifts surrounding layout. */
@@ -629,7 +629,7 @@ tbody tr {
   border-bottom: 1px solid var(--border-subtle);
   transition: background var(--t-fast);
 }
-/* Subtle zebra striping — preserves density, improves row tracking */
+/* Subtle zebra striping - preserves density, improves row tracking */
 tbody tr:nth-child(even) { background: color-mix(in srgb, var(--bg-elevated) 45%, transparent); }
 tbody tr:hover { background: var(--bg-hover); }
 tbody tr:last-child { border-bottom: none; }
@@ -641,7 +641,7 @@ tbody td { padding: 11px 16px; vertical-align: middle; color: var(--text-primary
 
 /* Version-detail tables: one table per tag group, so a fixed layout with a shared
    colgroup is what keeps every group's columns aligned regardless of its content.
-   Every column has a bounded width so the whole table fits a standard screen —
+   Every column has a bounded width so the whole table fits a standard screen -
    the Title (and other tight columns) wrap onto multiple lines instead of pushing
    the trailing Execution-time column off-screen. */
 .vd-table { table-layout: fixed; }
@@ -662,7 +662,7 @@ tbody td { padding: 11px 16px; vertical-align: middle; color: var(--text-primary
 .vd-table .t-meta { white-space: normal; overflow-wrap: anywhere; }
 
 /* Active-filter note for filters with no KPI card (e.g. Partial, opened from the
-   dashboard) — a subtle strip that names the filter and offers a way to clear it. */
+   dashboard) - a subtle strip that names the filter and offers a way to clear it. */
 .vd-filter-note {
   margin: 0 0 16px; padding: 8px 12px;
   background: var(--info-dim); border: 1px solid var(--border-subtle);
@@ -1072,7 +1072,7 @@ input.invalid:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fail) 18%, 
 .progress-bar { height: 100%; background: var(--pass); border-radius: 10px; transition: width 0.4s var(--ease); }
 .progress-label { font-size: 11.5px; color: var(--text-muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
 
-/* Import progress — magenta fill tracks real upload bytes, then an indeterminate
+/* Import progress - magenta fill tracks real upload bytes, then an indeterminate
    sweep covers the server-side parse so the page never looks frozen. */
 .import-progress { margin-top: 4px; }
 .import-progress .progress-bar-wrap { height: 8px; }
@@ -1087,7 +1087,7 @@ input.invalid:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fail) 18%, 
   100% { transform: translateX(330%); }
 }
 
-/* Stacked progress overview — a thin segmented bar with a small, low-contrast
+/* Stacked progress overview - a thin segmented bar with a small, low-contrast
    summary label aligned to the track's left edge. Per-status counts stay in the
    bar's hover tooltips and the legend, keeping the readout uncluttered. */
 .po-label {
@@ -1097,7 +1097,7 @@ input.invalid:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fail) 18%, 
 .po-label .po-fail { color: var(--fail); }
 
 /* ════════════════════════════════════════════════════════════════════════════
-   Dashboard — QA command center
+   Dashboard - QA command center
    Work queue, compact KPI strip, and release-readiness surfaces. Built on the
    existing tokens; magenta stays reserved for the primary "Resume" action and
    active filters. Status colours appear only as left-edge accents and dots.
@@ -1185,7 +1185,7 @@ input.invalid:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fail) 18%, 
 .rc-unit { font-size: 19px; font-weight: 650; color: var(--text-muted); margin-left: 2px; letter-spacing: 0; }
 .rc-cap { font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-muted); }
 .rc-meta { min-width: 0; }
-/* Coverage progress — neutral-blue fill so it never implies pass/fail. */
+/* Coverage progress - neutral-blue fill so it never implies pass/fail. */
 .readiness-bar { margin-bottom: 14px; }
 .readiness-checklist { display: flex; flex-direction: column; }
 .rd-row { display: flex; align-items: center; gap: 9px; padding: 6px 0; border-top: 1px solid var(--border-subtle); font-size: 12.5px; }
@@ -1306,7 +1306,7 @@ input.invalid:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fail) 18%, 
 .collapsible-arrow { transition: transform var(--t-med) var(--ease); color: var(--text-muted); flex-shrink: 0; }
 .collapsible-header.open .collapsible-arrow { transform: rotate(90deg); }
 
-/* Version "Default Setup" — a quiet, subtitle-toned collapsible that reads as a
+/* Version "Default Setup" - a quiet, subtitle-toned collapsible that reads as a
    continuation of the "N verifications in this version" line, not a card. */
 .vd-setup-toggle {
   display: inline-flex; align-items: center; gap: 5px;
@@ -1616,7 +1616,7 @@ input.invalid:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fail) 18%, 
 .exec-main { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 
 /* ── Setup briefing strip ─────────────────────────────────────────────────── */
-/* A compact, horizontal metadata band under the header — reflects the setup
+/* A compact, horizontal metadata band under the header - reflects the setup
    selected in the sidebar navigator. No controls; minimal vertical footprint. */
 .briefing-strip {
   display: flex; flex-wrap: wrap; align-items: stretch; gap: 0;
@@ -1671,8 +1671,8 @@ input.invalid:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fail) 18%, 
 .steps-head .card-title { font-size: 14px; }
 .exec-steps { display: flex; flex-direction: column; gap: 12px; }
 
-/* Flat cards: a single left status accent and a hairline divider — no boxed
-   shadow or heavy border — so the instruction and the pass-criteria callout
+/* Flat cards: a single left status accent and a hairline divider - no boxed
+   shadow or heavy border - so the instruction and the pass-criteria callout
    carry the visual weight, not the chrome around them. */
 .step-card {
   position: relative;
@@ -1698,11 +1698,11 @@ input.invalid:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fail) 18%, 
 .step-card.is-pass    .step-num { background: var(--pass-dim); color: var(--pass); border-color: transparent; }
 .step-card.is-fail    .step-num { background: var(--fail-dim); color: var(--fail); border-color: transparent; }
 .step-card.is-blocked .step-num { background: var(--blocked-dim); color: var(--blocked); border-color: transparent; }
-/* Prominent, bold instruction text — the primary thing a tester reads. */
+/* Prominent, bold instruction text - the primary thing a tester reads. */
 .step-action { font-size: 15px; font-weight: 650; color: var(--text-primary); line-height: 1.5; flex: 1; min-width: 0; }
 
 /* High-contrast pass-criteria callout: defined info-tinted container, sharp dark
-   typography — the exact expected result is unmistakable at a glance. */
+   typography - the exact expected result is unmistakable at a glance. */
 .step-expected {
   margin: 13px 0 0 41px; padding: 11px 14px;
   background: color-mix(in srgb, var(--info) 7%, var(--bg-surface));
@@ -1815,7 +1815,7 @@ input.invalid:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fail) 18%, 
 .step-nav-chip.is-blocked { background: var(--blocked-dim); color: var(--blocked); border-color: transparent; }
 .step-nav-chip.current { box-shadow: 0 0 0 2px var(--brand); border-color: var(--brand); }
 
-/* setup navigator — the single, authoritative run selector (master control) */
+/* setup navigator - the single, authoritative run selector (master control) */
 .setup-ov-head { margin-bottom: 10px; }
 .setup-ov-list { display: flex; flex-direction: column; gap: 6px; max-height: 420px; overflow-y: auto; }
 .setup-ov-item {
