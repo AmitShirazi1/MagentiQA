@@ -724,28 +724,33 @@ tbody td { padding: 11px 16px; vertical-align: middle; color: var(--text-primary
 .vd-table tbody tr[data-status="NOT_APPLICABLE"],
 .vd-table tbody tr[data-rollup-status="NOT_APPLICABLE"] { --row-accent: var(--text-muted); --row-mix: var(--text-muted); }
 
+/* Now that row colour carries status meaning, the default zebra striping would
+   make "Not Started" rows alternate light/dark and read as two different things.
+   Neutralise it inside the version table so every uncolored (Not Started) row is
+   one uniform colour; rows are still separated by their bottom borders. */
+.vd-table tbody tr:nth-child(even) { background: transparent; }
+
 /* The tint is applied only to rows that actually carry a colored status - Not
-   Started is deliberately absent from these :is() lists, so it keeps its plain
-   background, zebra striping, and default hover. Top rows tint the <tr> (their
-   cells are transparent, so uncolored rows still show the zebra); setup sub-rows
-   tint their cells, which already carry an elevated background, so they stay
-   visibly subordinate. The rail is drawn as an inset box-shadow on the first cell
-   (a tr border-left won't render under border-collapse); its transparent fallback
-   makes it a no-op on uncolored rows. */
+   Started is deliberately absent from these :is() lists, so it stays plain. Top
+   rows tint the <tr> (their cells are transparent, so the tint shows through);
+   setup sub-rows tint their cells, which already carry an elevated background, so
+   they stay visibly subordinate. The rail is drawn as an inset box-shadow on the
+   first cell (a tr border-left won't render under border-collapse); its
+   transparent fallback makes it a no-op on uncolored rows. */
 .vd-table tbody tr.vd-top:is([data-status="PASSED"],[data-status="FAILED"],[data-status="BLOCKED"],[data-status="IN_PROGRESS"],[data-status="NOT_APPLICABLE"],[data-rollup-status="PASSED"],[data-rollup-status="FAILED"],[data-rollup-status="BLOCKED"],[data-rollup-status="IN_PROGRESS"],[data-rollup-status="PARTIAL"],[data-rollup-status="NOT_APPLICABLE"]) {
-  background: color-mix(in srgb, var(--row-mix) 6%, var(--bg-surface));
+  background: color-mix(in srgb, var(--row-mix) 14%, var(--bg-surface));
 }
 .vd-table tbody tr.vd-top:is([data-status="PASSED"],[data-status="FAILED"],[data-status="BLOCKED"],[data-status="IN_PROGRESS"],[data-status="NOT_APPLICABLE"],[data-rollup-status="PASSED"],[data-rollup-status="FAILED"],[data-rollup-status="BLOCKED"],[data-rollup-status="IN_PROGRESS"],[data-rollup-status="PARTIAL"],[data-rollup-status="NOT_APPLICABLE"]):hover {
-  background: color-mix(in srgb, var(--row-mix) 11%, var(--bg-surface));
+  background: color-mix(in srgb, var(--row-mix) 21%, var(--bg-surface));
 }
 .vd-table tbody tr.vd-top > td:first-child {
   box-shadow: inset 3px 0 0 var(--row-accent, transparent);
 }
 .vd-table tbody tr.vd-setup-row:is([data-status="PASSED"],[data-status="FAILED"],[data-status="BLOCKED"],[data-status="IN_PROGRESS"],[data-status="NOT_APPLICABLE"]) > td {
-  background: color-mix(in srgb, var(--row-mix) 7%, var(--bg-elevated));
+  background: color-mix(in srgb, var(--row-mix) 13%, var(--bg-elevated));
 }
 .vd-table tbody tr.vd-setup-row:is([data-status="PASSED"],[data-status="FAILED"],[data-status="BLOCKED"],[data-status="IN_PROGRESS"],[data-status="NOT_APPLICABLE"]):hover > td {
-  background: color-mix(in srgb, var(--row-mix) 12%, var(--bg-elevated));
+  background: color-mix(in srgb, var(--row-mix) 19%, var(--bg-elevated));
 }
 .vd-table tbody tr.vd-setup-row > td.vd-setup-id {
   box-shadow: inset 3px 0 0 var(--row-accent, transparent);
@@ -851,6 +856,10 @@ tr.row-muted td { opacity: 0.55; }
 .btn-primary:hover { background: var(--brand-hover); }
 .btn-primary:active { background: var(--brand-active); }
 .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+/* Soft-disabled: looks disabled and shows a hover tooltip explaining why, but the
+   element still receives hover events (a real `disabled` button suppresses them in
+   some browsers, hiding the tooltip). The click is guarded in JS. */
+.btn-primary.is-disabled { opacity: 0.55; cursor: not-allowed; background: var(--brand); }
 .btn-primary:hover { text-decoration: none; color: #fff; }
 
 .btn-secondary {
@@ -1362,6 +1371,19 @@ input.invalid:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fail) 18%, 
 .collapsible-arrow { transition: transform var(--t-med) var(--ease); color: var(--text-muted); flex-shrink: 0; }
 .collapsible-header.open .collapsible-arrow { transform: rotate(90deg); }
 
+/* A fully-verified tag category colours its (usually collapsed) header by outcome:
+   green all-passed, red all-failed, orange mixed/partial. A tinted fill + left
+   accent read the result at a glance without opening the group. */
+.collapsible-header.tg-pass { background: var(--pass-dim); box-shadow: inset 3px 0 0 var(--pass); }
+.collapsible-header.tg-fail { background: var(--fail-dim); box-shadow: inset 3px 0 0 var(--fail); }
+.collapsible-header.tg-warn { background: var(--warn-dim); box-shadow: inset 3px 0 0 var(--warn); }
+.collapsible-header.tg-pass .path-crumb { color: var(--pass); }
+.collapsible-header.tg-fail .path-crumb { color: var(--fail); }
+.collapsible-header.tg-warn .path-crumb { color: var(--warn); }
+.collapsible-header.tg-pass .collapsible-arrow { color: var(--pass); }
+.collapsible-header.tg-fail .collapsible-arrow { color: var(--fail); }
+.collapsible-header.tg-warn .collapsible-arrow { color: var(--warn); }
+
 /* Version "Default Setup" - a quiet, subtitle-toned collapsible that reads as a
    continuation of the "N verifications in this version" line, not a card. */
 .vd-setup-toggle {
@@ -1699,27 +1721,24 @@ input.invalid:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fail) 18%, 
 .briefing-value.mono { font-family: var(--font-mono); font-size: 11.5px; }
 .briefing-strip > p { margin: 0; padding: 2px 0; }
 
-/* ── Pre-execution briefing ("Before you begin") ──────────────────────────────
+/* ── Pre-execution briefing ─────────────────────────────────────────────────
    Preconditions, Configuration, and Files are equal must-know context, so they
    share one card with a uniform label+value row each - no single field dominates.
-   A single restrained accent on the card signals "read this first". */
+   The card needs no title: an info-tinted fill and a full info-coloured border
+   (with a heavier left accent) mark it out as the "read this before you start"
+   panel purely through design. */
 .preexec-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-top: 2px solid var(--info);
+  background: color-mix(in srgb, var(--info) 5%, var(--bg-surface));
+  border: 1px solid color-mix(in srgb, var(--info) 32%, transparent);
+  border-left: 3px solid var(--info);
   border-radius: var(--radius-lg);
-  padding: 4px 16px;
+  padding: 2px 16px;
 }
-.preexec-head {
-  display: flex; align-items: center; gap: 7px;
-  font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px;
-  color: var(--info); padding: 11px 0 9px;
-}
-.preexec-head svg { width: 14px; height: 14px; }
 .preexec-row {
   display: flex; gap: 16px; align-items: baseline;
-  padding: 11px 0; border-top: 1px solid var(--border-subtle);
+  padding: 11px 0; border-top: 1px solid color-mix(in srgb, var(--info) 15%, transparent);
 }
+.preexec-row:first-child { border-top: none; }
 .preexec-label {
   flex-shrink: 0; width: 108px;
   font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
@@ -1737,6 +1756,23 @@ input.invalid:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fail) 18%, 
 }
 .steps-head .card-title { font-size: 14px; }
 .exec-steps { display: flex; flex-direction: column; gap: 12px; }
+
+/* "Action" / "Expected result" are labelled once here for the whole list rather
+   than repeated on every card. The grid + left padding mirror the step card so the
+   headers sit exactly above their columns. Hidden when the columns stack (narrow),
+   where the per-step labels take over instead. */
+.steps-colhead {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 16px;
+  padding: 0 18px 0 23px;
+  margin: 10px 0 2px;
+}
+.steps-colhead span {
+  font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.8px;
+  color: var(--text-muted);
+}
+.steps-colhead .col-expected { color: var(--info); padding-left: 16px; }
 
 /* Flat cards: a single left status accent and a hairline divider - no boxed
    shadow or heavy border - so the instruction and the pass-criteria callout
@@ -1776,7 +1812,10 @@ input.invalid:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fail) 18%, 
 
 .step-col { min-width: 0; }
 .step-col-expected { border-left: 1px solid var(--border-subtle); padding-left: 16px; }
+/* Per-step labels are redundant with the shared column headers on wide screens,
+   so they're hidden there and only reappear when the columns stack (narrow). */
 .step-col-label {
+  display: none;
   font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.8px;
   color: var(--text-muted); margin-bottom: 5px;
 }
@@ -1944,7 +1983,11 @@ input.invalid:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fail) 18%, 
   .exec-ctx-field input { width: 120px; }
   .briefing-item { padding: 2px 12px 2px 0; border-right: none; flex: 1 1 140px; }
   /* Too narrow for two columns: stack Expected under Action, divider becomes a
-     top rule; keep both aligned to the right of the step number. */
+     top rule; keep both aligned to the right of the step number. The shared column
+     headers no longer line up once stacked, so hide them and bring back the
+     per-step labels. */
+  .steps-colhead { display: none; }
+  .step-col-label { display: block; }
   .step-grid { grid-template-columns: 28px minmax(0, 1fr); }
   .step-col-action, .step-col-expected { grid-column: 2; }
   .step-col-expected {

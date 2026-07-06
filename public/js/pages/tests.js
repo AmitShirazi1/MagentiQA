@@ -196,14 +196,16 @@ async function renderVersionDetail(params = {}) {
     const testsByTag = Object.entries(byTag).sort(([a], [b]) => a.localeCompare(b)).map(([tag, tests], gi) => {
       const groupUnits = tests.flatMap(vtUnits);
       const groupPassed = groupUnits.filter(u => unitKey(u.status) === 'PASSED').length;
+      // Fully-verified categories collapse and colour themselves; the rest open.
+      const gtone = groupTerminalTone(tests);
       return `
-      <div class="card flush mb-16 test-group">
-        <div class="card-header collapsible-header open" onclick="toggleTestGroup(this, 'tg-${gi}')">
+      <div class="card flush mb-16 test-group" data-terminal="${gtone ? '1' : ''}">
+        <div class="card-header collapsible-header${gtone ? '' : ' open'}${gtone ? ' tg-' + gtone : ''}" onclick="toggleTestGroup(this, 'tg-${gi}')">
           <span class="collapsible-arrow">${ICONS.chevR}</span>
           <span class="card-title"><span class="path-crumb">${esc(tag)}</span></span>
           <span class="t-meta ml-auto tabular">${groupPassed}/${groupUnits.length} passed</span>
         </div>
-        <div class="table-wrap" id="tg-${gi}">
+        <div class="table-wrap${gtone ? ' hidden' : ''}" id="tg-${gi}">
           <table class="vd-table">
             <colgroup>
               <col class="vd-col-id">
@@ -331,6 +333,28 @@ function toggleTestGroup(header, bodyId) {
   if (body) body.classList.toggle('hidden', !isOpen);
 }
 
+// A tag category is "done" when every verification in it reached a terminal
+// verdict (Passed/Failed/Partial - any other status, e.g. Not Started / In
+// Progress / Blocked / N/A, keeps it open). Such a category auto-collapses and its
+// header takes the colour of its outcome: all-passed → green, all-failed → red,
+// anything else (a pass/fail mix, or any Partial) → orange. Returns the tone
+// ('pass'|'fail'|'warn') or null when the category isn't fully done.
+function groupTerminalTone(tests) {
+  const TERMINAL = new Set(['PASSED', 'FAILED', 'PARTIAL']);
+  const sts = (tests || []).map(vt => vt.status);
+  if (!sts.length || !sts.every(s => TERMINAL.has(s))) return null;
+  if (sts.every(s => s === 'PASSED')) return 'pass';
+  if (sts.every(s => s === 'FAILED')) return 'fail';
+  return 'warn';
+}
+
+function setGroupCollapse(group, collapsed) {
+  const header = group.querySelector('.collapsible-header');
+  const body = group.querySelector('.table-wrap');
+  if (header) header.classList.toggle('open', !collapsed);
+  if (body) body.classList.toggle('hidden', collapsed);
+}
+
 // ── Setup expand/collapse ─────────────────────────────────────────────────────
 // Setup-tracked verifications render as a parent row with nested setup sub-rows.
 // A sub-row is visible when its parent is expanded and it matches any active
@@ -408,12 +432,17 @@ function filterVersionTests(status) {
       note.innerHTML = '';
     }
   }
-  // Collapse tag groups left with no matching verification under the active
-  // filter (check top-level rows - parents have no data-status of their own).
+  // Hide tag groups left with no matching verification under the active filter
+  // (check top-level rows - parents have no data-status of their own). For the
+  // groups that do have matches: while a filter is active, expand them so the
+  // matching rows are actually visible (even auto-collapsed "done" categories);
+  // when the filter is cleared, restore the default state (done categories
+  // re-collapse, the rest stay open).
   page.querySelectorAll('.test-group').forEach(g => {
     const anyVisible = [...g.querySelectorAll('tr.vd-top')]
       .some(tr => tr.style.display !== 'none');
     g.style.display = anyVisible ? '' : 'none';
+    if (anyVisible) setGroupCollapse(g, _vdFilter ? false : g.dataset.terminal === '1');
   });
 }
 
@@ -651,7 +680,7 @@ function renderTestTable(tests) {
             <th style="width:34px"><input type="checkbox" id="vt-check-all" title="Select all" onclick="toggleAllVerifs(this)"></th>
             ${sortableTH('Test ID')}
             ${sortableTH('Title')}
-            <th style="width:84px">Actions</th>
+            <th style="width:112px">Actions</th>
             <th>Type</th>
             <th>Tags</th>
             ${sortableTH('Steps')}
@@ -668,6 +697,7 @@ function renderTestTable(tests) {
                 <td>
                   <div style="display:flex;gap:2px;flex-wrap:nowrap">
                     <button class="icon-btn" title="Edit" aria-label="Edit verification" onclick="openEditTestModal('${t.id}')">${ICONS.edit}</button>
+                    <button class="icon-btn" title="Duplicate" aria-label="Duplicate verification" onclick="openDuplicateTestModal('${t.id}')">${ICONS.copy}</button>
                     <button class="icon-btn" title="Delete" aria-label="Delete verification" style="color:var(--fail)" onclick="deleteTest('${t.id}')">${ICONS.trash}</button>
                   </div>
                 </td>
@@ -811,9 +841,24 @@ async function submitBulkVersion(mode) {
   } catch (err) { toast(err.message, 'error'); }
 }
 
+// Opens the create-verification modal. Pass `opts.source` (a full test object) to
+// pre-fill every field from an existing verification - this is how "Duplicate"
+// works: same form as a fresh create (POST → brand-new record with its own Test
+// ID), just populated so the user can tweak name/tags/steps before creating.
 function openNewTestModal(opts = {}) {
-  const presetTracked = opts.type === 'SETUP_TRACKED';
-  openModal('New Verification Definition', `
+  const src = opts.source || null;
+  const presetTracked = opts.type === 'SETUP_TRACKED' || src?.type === 'SETUP_TRACKED';
+  const v = {
+    title:   src?.title || '',
+    path:    src?.path || '',
+    tags:    (src?.tags || []).join(', '),
+    config:  src?.configuration || '',
+    files:   src?.files || '',
+    desc:    src?.description || '',
+    precond: src?.preconditions || '',
+    notes:   src?.notes || '',
+  };
+  openModal(src ? 'Duplicate Verification' : 'New Verification Definition', `
     <div class="form-grid">
       <div class="field-group span-2">
         <label>Verification type</label>
@@ -824,35 +869,35 @@ function openNewTestModal(opts = {}) {
       </div>
       <div class="field-group span-2">
         <label for="nt-title">Title</label>
-        <input type="text" id="nt-title" placeholder="e.g. Logo + Version Appearance" required>
+        <input type="text" id="nt-title" placeholder="e.g. Logo + Version Appearance" value="${esc(v.title)}" oninput="validateNewTest()" required>
       </div>
       <div class="field-group">
         <label for="nt-path">Path <span class="label-hint">subject folder</span></label>
-        <input type="text" id="nt-path" placeholder="features/appearances">
+        <input type="text" id="nt-path" placeholder="features/appearances" value="${esc(v.path)}">
       </div>
       <div class="field-group">
         <label for="nt-tags">Tags <span class="label-hint">comma-separated</span></label>
-        <input type="text" id="nt-tags" placeholder="ui, logo, appearance">
+        <input type="text" id="nt-tags" placeholder="ui, logo, appearance" value="${esc(v.tags)}" oninput="validateNewTest()">
       </div>
       <div class="field-group span-2">
         <label for="nt-config">Configuration</label>
-        <textarea id="nt-config" rows="2"></textarea>
+        <textarea id="nt-config" rows="2">${esc(v.config)}</textarea>
       </div>
       <div class="field-group span-2">
         <label for="nt-files">Files</label>
-        <textarea id="nt-files" rows="1"></textarea>
+        <textarea id="nt-files" rows="1">${esc(v.files)}</textarea>
       </div>
       <div class="field-group span-2">
         <label for="nt-desc">Description</label>
-        <textarea id="nt-desc" rows="2"></textarea>
+        <textarea id="nt-desc" rows="2">${esc(v.desc)}</textarea>
       </div>
       <div class="field-group span-2">
         <label for="nt-precond">Pre conditions</label>
-        <textarea id="nt-precond" rows="2"></textarea>
+        <textarea id="nt-precond" rows="2">${esc(v.precond)}</textarea>
       </div>
       <div class="field-group span-2">
         <label for="nt-notes">Notes</label>
-        <textarea id="nt-notes" rows="2"></textarea>
+        <textarea id="nt-notes" rows="2">${esc(v.notes)}</textarea>
       </div>
     </div>
     <div class="divider"></div>
@@ -869,12 +914,70 @@ function openNewTestModal(opts = {}) {
 
     <div class="modal-footer">
       <button class="btn-secondary" onclick="closeModal()">Cancel</button>
-      <button class="btn-primary" onclick="createTest()">Create Verification</button>
+      <button class="btn-primary" id="nt-create-btn" onclick="createTest()">Create Verification</button>
     </div>`, { onOpen: () => {
-      addStepRow('nt-steps-list');
-      initSetupModel([], []);   // fresh editor model for this modal (no stale rows)
-      if (presetTracked) { setupAddRow(); renderSetupEditor('nt-setup-editor'); }
+      if (src && (src.steps || []).length) {
+        document.getElementById('nt-steps-list').innerHTML =
+          src.steps.map(s => stepRowHTML('nt-steps-list', s.action, s.expectedResult || '')).join('');
+        renumberSteps('nt-steps-list'); growAllSteps('nt-steps-list');
+      } else {
+        addStepRow('nt-steps-list');
+      }
+      initSetupModel(src?.setupColumns || [], src?.setups || []);
+      if (presetTracked) {
+        if (!_setupModel.rows.length) setupAddRow();
+        renderSetupEditor('nt-setup-editor');
+      }
+      // Load the library once so the Create button can live-block a name+tags
+      // duplicate (see validateNewTest). A duplicate starts blocked - its name and
+      // tags still match its source - until the user changes one of them.
+      API.tests.list().then(list => { _allTestsCache = list || []; validateNewTest(); })
+        .catch(() => { _allTestsCache = []; validateNewTest(); });
+      validateNewTest();
     } });
+}
+
+// Full library snapshot cached while the create modal is open, for collision checks.
+let _allTestsCache = [];
+
+// Order-insensitive, case-insensitive key for a tag set (matches createTest's
+// trim() parsing) so "A, b" and "b , A" compare equal.
+function tagSetKey(arr) {
+  return [...new Set((arr || []).map(t => String(t).trim().toLowerCase()).filter(Boolean))].sort().join('');
+}
+
+// A verification is a duplicate only when BOTH its name and its exact tag set
+// already exist together. Same name + different tags is allowed, and vice versa.
+function newTestCollision() {
+  const title = (document.getElementById('nt-title')?.value || '').trim();
+  const tags  = (document.getElementById('nt-tags')?.value || '').split(',').map(t => t.trim()).filter(Boolean);
+  if (!title) return { blocked: true, reason: 'Enter a title to create this verification.' };
+  const key = tagSetKey(tags);
+  const clash = _allTestsCache.some(t => (t.title || '').trim().toLowerCase() === title.toLowerCase() && tagSetKey(t.tags) === key);
+  if (clash) {
+    return { blocked: true, reason: tags.length
+      ? `A verification named “${title}” with these exact tags already exists. Change the name or the tags to create it.`
+      : `An untagged verification named “${title}” already exists. Change the name or add a tag to create it.` };
+  }
+  return { blocked: false, reason: 'Create this verification' };
+}
+
+// Reflect the collision state onto the Create button: a blocked button reads as
+// disabled and its hover tooltip explains why (the click is also guarded in
+// createTest, so it can never create a duplicate).
+function validateNewTest() {
+  const btn = document.getElementById('nt-create-btn');
+  if (!btn) return;
+  const { blocked, reason } = newTestCollision();
+  btn.classList.toggle('is-disabled', blocked);
+  btn.title = reason;
+}
+
+async function openDuplicateTestModal(testId) {
+  try {
+    const test = await API.tests.get(testId);   // full definition incl. steps + setups
+    openNewTestModal({ source: test });
+  } catch (err) { toast(err.message, 'error'); }
 }
 
 function toggleNewTestType() {
@@ -1244,6 +1347,11 @@ async function createTest() {
   const title = document.getElementById('nt-title').value.trim();
   if (!title) { toast('Title required', 'error'); return; }
 
+  // Guard the "blocked" state (in case the disabled-looking button is clicked):
+  // never create a verification whose name AND tags already exist together.
+  const clash = newTestCollision();
+  if (clash.blocked) { toast(clash.reason, 'error'); return; }
+
   const tags  = document.getElementById('nt-tags').value.split(',').map(t => t.trim()).filter(Boolean);
   const steps = collectSteps('nt-steps-list');
   const type  = document.querySelector('input[name="nt-type"]:checked')?.value || 'STANDARD';
@@ -1367,9 +1475,15 @@ async function saveTest(id, isTracked = false) {
     payload.setups = c.setups;
   }
   try {
-    await API.tests.update(id, payload);
+    const saved = await API.tests.update(id, payload);
     closeModal();
-    toast('Verification saved', 'success');
+    const ar = saved?.autoReset;
+    if (ar && ar.verifications) {
+      // Editing steps/setups invalidated already-signed runs in open versions.
+      toast(`Verification saved · reset to Not Started in ${ar.verifications} verification${ar.verifications === 1 ? '' : 's'} across ${ar.versions} open version${ar.versions === 1 ? '' : 's'}`, 'success');
+    } else {
+      toast('Verification saved', 'success');
+    }
     afterTestMutation();
   } catch (err) { toast(err.message, 'error'); }
 }
@@ -1559,6 +1673,11 @@ async function renderTestExecute(params = {}) {
                 <span class="t-meta">${steps.length} step${steps.length === 1 ? '' : 's'}${tracked ? ' · recorded per setup' : ''} · single-click to record</span>
                 <button class="btn-secondary btn-sm" id="pass-remaining-btn" onclick="passRemainingSteps()" title="Mark every step without a result as Pass${tracked ? ' (this setup only)' : ''}">${ICONS.check} Mark steps as passed</button>
               </div>
+            </div>
+            <div class="steps-colhead" aria-hidden="true">
+              <span></span>
+              <span>Action</span>
+              <span class="col-expected">Expected result</span>
             </div>
             <div class="exec-steps" id="exec-steps">
               ${steps.map((s, i) => stepCardHtml(s, i)).join('')}
@@ -1813,7 +1932,6 @@ function preExecInfoHtml(test) {
   if (!rows.length) return '';
   return `
     <div class="preexec-card">
-      <div class="preexec-head">${ICONS.info} Before you begin</div>
       ${rows.map(([label, value]) => `
         <div class="preexec-row">
           <div class="preexec-label">${esc(label)}</div>

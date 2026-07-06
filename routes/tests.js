@@ -5,7 +5,7 @@ const { audit } = require('../lib/audit');
 const { requireAuth, requireRole } = require('../lib/auth');
 const { saveSetups } = require('../lib/setups');
 const { setupRollup, effectiveStatus, versionTestUnits } = require('../lib/rollup');
-const { deleteVersionTestCascade, resetVersionTestExecutions, removeFiles } = require('../lib/cascade');
+const { deleteVersionTestCascade, resetVersionTestExecutions, resetSetupUnitExecutions, removeFiles } = require('../lib/cascade');
 const { autoRequestIfComplete } = require('../lib/approvals');
 const { v4: uuidv4 } = require('uuid');
 
@@ -129,10 +129,41 @@ router.post('/', requireAuth, (req, res) => {
 const TEST_WRITABLE = ['title', 'path', 'description', 'objective', 'preconditions',
                        'setup', 'configuration', 'files', 'notes', 'sourceFile'];
 
+// Versions in these workflow states are frozen: a definition edit never disturbs
+// their recorded (signed) executions. Everything else (Draft / In Verification)
+// is still open and gets auto-reset when the edit invalidates prior runs.
+const FROZEN_VERSION_STATES = new Set(['VERIFIED', 'RELEASED', 'OBSOLETE']);
+
+// Canonical, key-order-independent serialisation of a setup's descriptive data,
+// for detecting whether a specific setup's details actually changed.
+function canonData(obj) {
+  const o = obj || {};
+  return JSON.stringify(Object.keys(o).sort().reduce((a, k) => { a[k] = o[k]; return a; }, {}));
+}
+
+// Ordered action+expectedResult sequence differs → the steps meaningfully changed.
+function stepsDiffer(a, b) {
+  if (a.length !== b.length) return true;
+  for (let i = 0; i < a.length; i++) {
+    if ((a[i].action || '').trim() !== (b[i].action || '').trim()) return true;
+    if ((a[i].expectedResult || '').trim() !== (b[i].expectedResult || '').trim()) return true;
+  }
+  return false;
+}
+
 // PUT /api/tests/:id
 router.put('/:id', requireAuth, (req, res) => {
-  const before = db.tests.findById(req.params.id);
+  const id = req.params.id;
+  const before = db.tests.findById(id);
   if (!before) return res.status(404).json({ error: 'Not found' });
+
+  // Snapshot steps + setup details BEFORE the update replaces them, so we can tell
+  // what actually changed and auto-reset the affected executions afterwards.
+  const oldSteps = db.steps.query({ filter: { testId: id }, sortBy: 'order', sortDir: 'asc' });
+  const oldSetupData = new Map();
+  if ((before.type || 'STANDARD') === 'SETUP_TRACKED') {
+    for (const s of db.setups.findAll({ testId: id })) oldSetupData.set(s.setupId, canonData(safeParse(s.data, {})));
+  }
 
   const { steps, tags, configurations, setupColumns, setupMeta, setups, type } = req.body;
   const fields = {};
@@ -146,27 +177,80 @@ router.put('/:id', requireAuth, (req, res) => {
   if (setupColumns !== undefined) fields.setupColumns = JSON.stringify(Array.isArray(setupColumns) ? setupColumns : []);
   if (setupMeta !== undefined) fields.setupMeta = JSON.stringify(setupMeta || {});
 
-  const updated = db.tests.update(req.params.id, {
+  const updated = db.tests.update(id, {
     ...fields,
     tags: tags ? JSON.stringify(Array.isArray(tags) ? tags : []) : before.tags,
   });
 
   // Replace steps if provided
   if (Array.isArray(steps)) {
-    const oldSteps = db.steps.findAll({ testId: req.params.id });
-    for (const s of oldSteps) db.steps.delete(s.id);
+    for (const s of db.steps.findAll({ testId: id })) db.steps.delete(s.id);
     for (const s of steps) {
-      db.steps.create({ testId: req.params.id, order: s.order, action: s.action, expectedResult: s.expectedResult || '' });
+      db.steps.create({ testId: id, order: s.order, action: s.action, expectedResult: s.expectedResult || '' });
     }
   }
   // Replace setups if provided (only meaningful for setup-tracked tests)
-  if (Array.isArray(setups) && (updated.type || 'STANDARD') === 'SETUP_TRACKED') {
-    saveSetups(req.params.id, setups);
+  const isTracked = (updated.type || 'STANDARD') === 'SETUP_TRACKED';
+  if (Array.isArray(setups) && isTracked) {
+    saveSetups(id, setups);
   }
 
-  audit(req.user.id, 'UPDATE', 'tests', req.params.id, before, updated, req);
-  const savedSteps = db.steps.query({ filter: { testId: req.params.id }, sortBy: 'order', sortDir: 'asc' });
-  res.json({ ...decorateTest(updated), steps: savedSteps });
+  audit(req.user.id, 'UPDATE', 'tests', id, before, updated, req);
+  const savedSteps = db.steps.query({ filter: { testId: id }, sortBy: 'order', sortDir: 'asc' });
+
+  // ── Auto-reset invalidated executions ──────────────────────────────────────
+  // Editing the steps / expected results invalidates every recorded run of this
+  // verification, so it resets to Not Started in each still-open version. Editing
+  // one setup's details invalidates only that setup, so only that setup's runs are
+  // reset. Frozen (Verified/Released/Obsolete) versions are never touched.
+  const stepsChanged = Array.isArray(steps) && stepsDiffer(oldSteps, savedSteps);
+  let changedSetupIds = [];
+  if (isTracked && Array.isArray(setups)) {
+    for (const s of db.setups.findAll({ testId: id })) {
+      const old = oldSetupData.get(s.setupId);
+      if (old !== undefined && old !== canonData(safeParse(s.data, {}))) changedSetupIds.push(s.setupId);
+    }
+  }
+
+  const autoReset = { versions: 0, verifications: 0 };
+  if (stepsChanged || changedSetupIds.length) {
+    const files = [];
+    const affectedVersions = new Set();
+    const resets = [];
+    db.transaction(() => {
+      for (const vt of db.versionTests.findAll({ testDefId: id })) {
+        const version = db.versions.findById(vt.versionId);
+        if (!version || FROZEN_VERSION_STATES.has(version.status)) continue;
+        const snapshot = { ...vt };
+
+        if (stepsChanged) {
+          const hasWork = vt.status !== 'NOT_STARTED'
+            || db.executions.findAll({ versionTestId: vt.id }).length > 0
+            || db.executionDrafts.findAll({ versionTestId: vt.id }).length > 0;
+          if (!hasWork) continue;
+          const counts = resetVersionTestExecutions(vt.id, files, { clearSetups: false });
+          db.versionTests.update(vt.id, { status: 'NOT_STARTED', workflowState: 'DRAFT' });
+          resets.push({ vtId: vt.id, before: snapshot, after: { status: 'NOT_STARTED', reason: 'steps-edited', deleted: counts } });
+          affectedVersions.add(vt.versionId);
+        } else {
+          let deleted = 0;
+          for (const sid of changedSetupIds) deleted += resetSetupUnitExecutions(vt.id, sid, files).executions;
+          if (!deleted) continue;
+          const status = setupRollup(db.setups.findAll({ testId: id }), db.executions.findAll({ versionTestId: vt.id })).status;
+          db.versionTests.update(vt.id, { status });
+          resets.push({ vtId: vt.id, before: snapshot, after: { status, reason: 'setup-edited', setups: changedSetupIds } });
+          affectedVersions.add(vt.versionId);
+        }
+      }
+    });
+    removeFiles(files);
+    for (const vId of affectedVersions) autoRequestIfComplete(vId, req.user.id, req);
+    for (const r of resets) audit(req.user.id, 'RESET', 'versionTests', r.vtId, r.before, r.after, req);
+    autoReset.versions = affectedVersions.size;
+    autoReset.verifications = resets.length;
+  }
+
+  res.json({ ...decorateTest(updated), steps: savedSteps, autoReset });
 });
 
 // Destroys signed execution history everywhere the definition is linked - same

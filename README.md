@@ -112,13 +112,16 @@ lib/
   signature.js          HMAC-SHA256 electronic signatures (sign / verify, content-binding scheme v2)
   approvals.js          Version sign-off auto-request/withdraw at 100% unit coverage
   rollup.js             Status rollups: setup rollup, draft overrides, unit stats/coverage
-  cascade.js            Cascade deletes/resets (evidence files unlinked only after commit)
+  cascade.js            Cascade deletes/resets - whole version-test or a single
+                        setup unit (evidence files unlinked only after commit)
   storage.js            Storage-relative path handling for evidence (+ legacy-path migration)
   cleanup.js            Startup + daily sweeps: orphan evidence files + dangling version-test links
   pdf.js                Verification report generator (Puppeteer → PDF, HTML
                         fallback) - cover with the embedded Magentiq Eye logo,
                         summary stats, results overview, the version's default
-                        setup page, then per-verification detail incl. setups
+                        setup page, then per-verification detail grouped under
+                        nested tag headlines (first tag = level 1, mirroring the
+                        Drive folder tree), incl. setups
   setups.js             Shared replace-on-save persistence for a tracked test's
                         setups (preserves per-setup execution-time averages);
                         also defines the standard version setup template
@@ -147,6 +150,7 @@ routes/
                         dashboard stats
 public/                 Single-page app (vanilla JS, no build step)
   index.html            Shell: login screen, sidebar, page containers, modal, toasts
+  favicon.svg           Browser-tab icon (the magenta "QA" mark)
   css/app.css           The SPA's stylesheet (light + dark themes)
   fonts/                Self-hosted Inter + IBM Plex Mono (no CDN request)
   img/                  Static brand assets (magentiq-eye-logo.png - the PDF cover logo)
@@ -238,7 +242,7 @@ All routes are under `/api` and require a session cookie (log in first), except
 | Auth | `POST /auth/login` (throttled: 5 failures per 15 min per IP+username) · `POST /auth/logout` · `GET /auth/me` · `GET /auth/invite/:token` · `POST /auth/invite/:token/accept` (set password, activate) · `POST /auth/password` (self-service change) |
 | Projects | `GET/POST /projects` · `GET/PUT/DELETE /projects/:id` (PUT writes only name/type/description/status/gitRepo/gitBranch; DELETE is ADMIN, cascade) |
 | Versions | `GET/POST /projects/:pid/versions` · `GET/PUT /projects/:pid/versions/:vid` (PUT writes only name/status/defaultSetup) · `DELETE /projects/:pid/versions/:vid` (ADMIN, cascade) |
-| Tests | `GET/POST /tests` · `GET/PUT /tests/:id` (PUT writes only the definition's own fields - `testId`/`type`/averages are server-managed) · `DELETE /tests/:id` (ADMIN/QA_ENGINEER) · `POST /tests/:id/convert` (STANDARD ↔ SETUP_TRACKED) |
+| Tests | `GET/POST /tests` · `GET/PUT /tests/:id` (PUT writes only the definition's own fields - `testId`/`type`/averages are server-managed; editing the **steps/expected results** auto-resets that verification to `NOT_STARTED` in every open version, and editing one **setup's** details resets only that setup - see *Auto-reset on edit* below) · `DELETE /tests/:id` (ADMIN/QA_ENGINEER) · `POST /tests/:id/convert` (STANDARD ↔ SETUP_TRACKED) |
 | Version-tests | `GET/POST /tests/version/:vid` · `PUT /tests/version/:vid/:vtId` (writes only `configurations`/`assignedTo` - `status` is derived from signed executions and can never be set directly) · `DELETE /tests/version/:vid/:vtId` (ADMIN/QA_ENGINEER - unlink, drops this link's history) · `POST /tests/version/:vid/:vtId/reset` (ADMIN/QA_ENGINEER - wipe executions, back to NOT_STARTED) |
 | Executions | `GET/POST /executions` (result must be `PASSED/FAILED/BLOCKED/IN_PROGRESS/NOT_APPLICABLE`; all writes are one transaction) · `GET /executions/:id` · `GET /executions/drafts?versionTestId` · `PUT /executions/draft` (upsert the shared in-progress draft) · `POST /executions/:id/sign` (ADMIN/APPROVER; `REVIEWED`/`APPROVED` counter-signatures only) · `GET /executions/:id/verify` |
 | Evidence | `GET/POST /executions/:id/evidence` (validated before anything is written) · `GET .../:evId/download` · `DELETE .../:evId` |
@@ -249,6 +253,26 @@ All routes are under `/api` and require a session cookie (log in first), except
 | Misc | `GET /audit` (filters: `entity`, `entityId`, `userId`, `action`; `limit`/`offset` paging) · `GET /audit/:id` · `GET/POST /approvals` · `PUT /approvals/:id` (ADMIN/APPROVER; version sign-off request: `POST {scope:'VERSION',versionId}`) · `GET /dashboard/:vid` |
 | Google Drive | `GET /google/status` · `GET /google/connect` (start OAuth) · `GET /google/callback` (OAuth redirect) · `POST /google/disconnect` · `GET /google/folders` (list) · `POST /google/folders` (create subfolder) · `GET /google/folder-info` (resolve URL/ID) · `POST /google/sync` (import) · **(B)** `POST /google/upload-report` (PDF report → Drive) · **(C)** `POST /google/export-version` (templates + trackers → Drive) |
 | CI | `POST /executions/ci` (API-key auth, fail-closed - see below) |
+
+### Auto-reset on definition edit
+
+Editing a verification in the Library can invalidate runs already recorded against
+it, so `PUT /tests/:id` reconciles the affected versions automatically:
+
+- **Steps or expected results changed** → the verification is reset to
+  `NOT_STARTED` in every **open** version that links it (its executions,
+  signatures, evidence and drafts are deleted, mirroring a manual
+  `.../reset`).
+- **A single setup's details changed** (setup-tracked) → only *that* setup's runs
+  are reset in each open version; the verification's other setups are left intact
+  and its status is re-rolled up.
+- **Editing only the title, tags, path, notes, configuration, files or
+  preconditions** changes nothing about recorded runs, so it triggers no reset.
+
+Versions in a **frozen** workflow state - `VERIFIED`, `RELEASED`, `OBSOLETE` - are
+never touched: their signed history stands as the immutable record of what was
+verified. Only `DRAFT` and `IN_VERIFICATION` versions are reset. Each reset is
+written to the audit trail as a `RESET` on the version-test.
 
 ### CI/CD Webhook
 

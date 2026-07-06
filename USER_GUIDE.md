@@ -195,17 +195,25 @@ Execution Progress bar stacks the
 statuses into one segmented chart, with a small *“% complete · % passed · %
 failed”* label at its left edge (hover any segment for its count).
 
-The **Verifications** list groups tests by tag. Every row is **colour-coded by
-its status** - a status-coloured left rail and a faint matching tint (green
-passed, red failed, dark-red blocked, blue in progress, amber partial), while
-*Not Started* rows stay plain - so a version's health reads at a glance without
-scanning the Status column. A standard verification is a single row; a
-**setup-tracked** one is an **expandable parent** - click its chevron to reveal a
-nested sub-row per setup, each colour-coded the same way and showing that setup's
-own status (draft-aware), who ran it, when, and an **Execute** button that jumps
-straight to that setup. Filtering by a status auto-expands the setup-tracked
-verifications that contain a matching setup and shows just those setups, so
-clicking **Blocked** takes you right to the blocked ones.
+The **Verifications** list groups tests by tag (an untagged verification falls
+under **general**). Every row is **colour-coded by its status** - a
+status-coloured left rail and a faint matching tint (green passed, red failed,
+dark-red blocked, blue in progress, amber partial), while *Not Started* rows stay
+plain - so a version's health reads at a glance without scanning the Status
+column. A standard verification is a single row; a **setup-tracked** one is an
+**expandable parent** - click its chevron to reveal a nested sub-row per setup,
+each colour-coded the same way and showing that setup's own status (draft-aware),
+who ran it, when, and an **Execute** button that jumps straight to that setup.
+Filtering by a status auto-expands the setup-tracked verifications that contain a
+matching setup and shows just those setups, so clicking **Blocked** takes you
+right to the blocked ones.
+
+A tag category whose verifications are **all finished** (every one Passed, Failed
+or Partially Passed - nothing still Not Started, In Progress or Blocked)
+**collapses on its own** and its header takes the colour of the outcome: green
+when all passed, red when all failed, amber for a mix or any partial result. So
+the done sections fold away coloured while the ones still needing attention stay
+open - expand any of them again with a click.
 
 The last column, **Execution time**, is a diagnostic readout of how long *this
 verification took in this version* (the actual time, not an average across
@@ -291,11 +299,27 @@ grouped and searchable. Each definition has:
   line break within a box.)
 - A **type**: *Standard* or *Setup-tracked*.
 
-Click a verification to **View** its full content, or edit it. You can create
-verifications by hand, or [import](#8-importing-verifications) them in bulk.
+Click a verification to **View** its full content, or use the row's **Edit**,
+**Duplicate** and **Delete** buttons. **Duplicate** opens the same form as **New
+Verification** but pre-filled with everything from the original (title, tags,
+steps, setups, and the rest) - change whatever you like (usually the name) and
+create it as a brand-new definition with its own ID. You can also create
+verifications from scratch, or [import](#8-importing-verifications) them in bulk.
 
-The same definition can be linked into many versions; editing the definition
-updates it everywhere it's used.
+Two verifications may share a **name** *or* a **tag set**, but not both at once:
+if a name-and-tags combination already exists, the **Create Verification** button
+is disabled and hovering it explains why - change the name or the tags to unblock
+it. (This is what stops a fresh duplicate from being created unchanged.)
+
+The same definition can be linked into many versions; editing it updates it
+everywhere it's used. Because a change to the **steps or expected results** can
+invalidate runs already signed off, saving such an edit **automatically resets
+that verification to Not Started** in every version that is still open (Draft or
+In Verification), clearing its executions there so it must be re-run; editing a
+single **setup's** details resets only that setup. Versions that have been
+**Verified, Released or made Obsolete are frozen** - their signed results are left
+exactly as they were. Editing only the title, tags, description, configuration,
+files, preconditions or notes never resets anything.
 
 **Bulk actions** - tick the checkbox on any rows (or the header checkbox to
 select all) and a toolbar appears: **Add to version** or **Remove from version**
@@ -419,15 +443,15 @@ verification you want to run.
 
 1. **Record an execution:** the screen is a focused two-column workspace - the
    **test steps** fill the main column, with everything else (setup selector,
-   step navigator, and side panels) in the right-hand column. A **"Before you
-   begin"** card heads the main column, laying out the verification's
-   **preconditions, configuration, files and description** as equal, must-know
-   context to read before you start. Each **step** below it is shown as two
-   side-by-side columns - the **action** to perform and its **expected result** -
-   so you read "do this / expect that" in one glance; mark each step **Pass /
-   Fail / Blocked / Not Tested** and add any observed result via its **Note**. The
-   software version under test is shown automatically (from the version); add a
-   **summary** and note any **deviations** in the **Execution Details** panel.
+   step navigator, and side panels) in the right-hand column. A highlighted panel
+   heads the main column, laying out the verification's **preconditions,
+   configuration, files and description** as equal, must-know context to read
+   before you start. Below it the steps are laid out in two columns - **Action**
+   and **Expected result**, labelled once at the top - so you read "do this /
+   expect that" down the page at a glance; mark each step **Pass / Fail / Blocked
+   / Not Tested** and add any observed result via its **Note**. The software
+   version under test is shown automatically (from the version); add a **summary**
+   and note any **deviations** in the **Execution Details** panel.
 2. For a **setup-tracked** verification, the **Setups in this version** panel at
    the top of the right column is your selector - each entry previews the setup's
    Test ID, details, tester and status; click one to perform it. A setup's status
@@ -530,7 +554,11 @@ page and on each version card in a project:
 - **(A) Download PDF** - the audit-ready PDF for the version: a cover carrying
   the Magentiq Eye logo, summary statistics, a results overview and the version
   approval, followed by the version's **Verification Setup** page (its Default
-  Setup text) and then a detail page per verification. Each step's **Pass/Fail** is
+  Setup text) and then the verification details, **organised under tag
+  headlines** - the first tag is a top-level heading, the next a sub-heading, and
+  so on (the same hierarchy as the Drive folder tree), with verifications that
+  share a tag path listed together beneath it (untagged ones under *General*).
+  Each step's **Pass/Fail** is
   shown per verification; for a **setup-tracked** verification a step is rolled up
   across all its setups - **Pass** if it passed in every setup, **Fail** if it
   failed in every setup, and **Partially Passed** if it passed in some and failed
