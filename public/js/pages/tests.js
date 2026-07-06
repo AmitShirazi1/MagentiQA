@@ -1551,7 +1551,7 @@ async function renderTestExecute(params = {}) {
       ${setupBriefingHtml()}
       <div class="exec-workspace" id="exec-layout">
         <div class="exec-main">
-          ${test?.preconditions ? preconditionsHtml(test.preconditions) : ''}
+          ${preExecInfoHtml(test)}
           ${steps.length ? `
             <div class="steps-head">
               <span class="card-title">Test Steps</span>
@@ -1755,17 +1755,10 @@ function renderBriefingGrid() {
     } else {
       html = '<p class="text-muted text-sm">No specific setup - this run won’t be attributed to a setup.</p>';
     }
-  } else {
-    const t = _exec.test || {};
-    const fields = [
-      ['Configuration', t.configuration],
-      ['Files', t.files],
-      ['Description', t.description],
-    ].filter(([, v]) => v);
-    html = fields.length
-      ? fields.map(([k, v]) => briefingItem(k, esc(v), { wide: true })).join('')
-      : '<p class="text-muted text-sm">No setup details recorded for this verification.</p>';
   }
+  // For non-setup-tracked verifications the strip stays empty: their
+  // Configuration / Files / Description live in the "Before you begin" card
+  // (see preExecInfoHtml), and an empty .briefing-strip hides itself.
   grid.innerHTML = html;
 }
 
@@ -1804,15 +1797,28 @@ function hydrateSteps() {
   });
 }
 
-// ── Preconditions ─────────────────────────────────────────────────────────────
-function preconditionsHtml(text) {
+// ── Pre-execution briefing ──────────────────────────────────────────────────
+// One uniform "Before you begin" card. Preconditions, Configuration, and Files
+// (plus any Description) are equal, must-know-before-you-start context, so they
+// share a single presentation - none is emphasised over the others. Renders only
+// the fields that are present; returns '' when there are none.
+function preExecInfoHtml(test) {
+  const t = test || {};
+  const rows = [
+    ['Preconditions', t.preconditions],
+    ['Configuration', t.configuration],
+    ['Files', t.files],
+    ['Description', t.description],
+  ].filter(([, v]) => v && String(v).trim());
+  if (!rows.length) return '';
   return `
-    <div class="precond-panel">
-      <div class="precond-icon">${ICONS.info}</div>
-      <div class="precond-body">
-        <div class="precond-title">Preconditions - must be true before execution</div>
-        <div class="precond-text">${esc(text)}</div>
-      </div>
+    <div class="preexec-card">
+      <div class="preexec-head">${ICONS.info} Before you begin</div>
+      ${rows.map(([label, value]) => `
+        <div class="preexec-row">
+          <div class="preexec-label">${esc(label)}</div>
+          <div class="preexec-value">${esc(value)}</div>
+        </div>`).join('')}
     </div>`;
 }
 
@@ -1821,20 +1827,24 @@ function stepCardHtml(s, i) {
   const stepId = s.id;
   return `
     <div class="step-card" id="step-card-${i}" data-step-id="${esc(stepId)}" data-idx="${i}">
-      <div class="step-card-head">
+      <div class="step-grid">
         <span class="step-num">${s.order || i + 1}</span>
-        <div class="step-action">${esc(s.action)}</div>
+        <div class="step-col step-col-action">
+          <div class="step-col-label">Action</div>
+          <div class="step-col-body">${esc(s.action)}</div>
+        </div>
+        <div class="step-col step-col-expected">
+          <div class="step-col-label">Expected result</div>
+          <div class="step-col-body">${s.expectedResult ? esc(s.expectedResult) : '<span class="text-muted">—</span>'}</div>
+        </div>
       </div>
-      ${s.expectedResult ? `
-        <div class="step-expected">
-          <span class="se-label">Expected</span>
-          <span class="se-text">${esc(s.expectedResult)}</span>
-        </div>` : ''}
-      <div class="step-status-row">
-        ${STEP_STATES.map(st => `
-          <button class="step-status-btn" data-r="${st.r}" onclick="setStepResult('${esc(stepId)}','${st.r}',${i})">
-            <span class="dot"></span>${st.label}
-          </button>`).join('')}
+      <div class="step-actionbar">
+        <div class="step-status-row">
+          ${STEP_STATES.map(st => `
+            <button class="step-status-btn" data-r="${st.r}" onclick="setStepResult('${esc(stepId)}','${st.r}',${i})">
+              <span class="dot"></span>${st.label}
+            </button>`).join('')}
+        </div>
         <div class="step-toggles">
           <button class="step-toggle-btn" id="note-toggle-${i}" onclick="toggleStepExtra(${i},'note')">${ICONS.edit} Note</button>
           <button class="step-toggle-btn" id="ev-toggle-${i}" onclick="toggleStepExtra(${i},'ev')">${ICONS.upload} Evidence</button>
@@ -2047,7 +2057,7 @@ function signBlockedHtml() {
     .filter(x => x.r !== 'PASS' && x.r !== 'FAIL');
   return `
     <div class="completion-head" style="border-top-color:var(--warn)">
-      <div class="precond-icon" style="background:var(--warn-dim);color:var(--warn);width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center">${ICONS.alert}</div>
+      <div style="background:var(--warn-dim);color:var(--warn);width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0">${ICONS.alert}</div>
       <h3>Not ready to sign</h3>
     </div>
     <p class="text-sm text-secondary" style="margin-bottom:12px">

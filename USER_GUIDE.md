@@ -195,13 +195,17 @@ Execution Progress bar stacks the
 statuses into one segmented chart, with a small *“% complete · % passed · %
 failed”* label at its left edge (hover any segment for its count).
 
-The **Verifications** list groups tests by tag. A standard verification is a
-single row; a **setup-tracked** one is an **expandable parent** - click its
-chevron to reveal a nested sub-row per setup, each showing that setup's own status
-(draft-aware), who ran it, when, and an **Execute** button that jumps straight to
-that setup. Filtering by a status auto-expands the setup-tracked verifications
-that contain a matching setup and shows just those setups, so clicking **Blocked**
-takes you right to the blocked ones.
+The **Verifications** list groups tests by tag. Every row is **colour-coded by
+its status** - a status-coloured left rail and a faint matching tint (green
+passed, red failed, dark-red blocked, blue in progress, amber partial), while
+*Not Started* rows stay plain - so a version's health reads at a glance without
+scanning the Status column. A standard verification is a single row; a
+**setup-tracked** one is an **expandable parent** - click its chevron to reveal a
+nested sub-row per setup, each colour-coded the same way and showing that setup's
+own status (draft-aware), who ran it, when, and an **Execute** button that jumps
+straight to that setup. Filtering by a status auto-expands the setup-tracked
+verifications that contain a matching setup and shows just those setups, so
+clicking **Blocked** takes you right to the blocked ones.
 
 The last column, **Execution time**, is a diagnostic readout of how long *this
 verification took in this version* (the actual time, not an average across
@@ -415,9 +419,13 @@ verification you want to run.
 
 1. **Record an execution:** the screen is a focused two-column workspace - the
    **test steps** fill the main column, with everything else (setup selector,
-   step navigator, and side panels) in the right-hand column. Mark each **step**
-   as passed/failed and add any observed results; each step's **expected result**
-   is shown as a high-contrast callout so the pass criteria is unmistakable. The
+   step navigator, and side panels) in the right-hand column. A **"Before you
+   begin"** card heads the main column, laying out the verification's
+   **preconditions, configuration, files and description** as equal, must-know
+   context to read before you start. Each **step** below it is shown as two
+   side-by-side columns - the **action** to perform and its **expected result** -
+   so you read "do this / expect that" in one glance; mark each step **Pass /
+   Fail / Blocked / Not Tested** and add any observed result via its **Note**. The
    software version under test is shown automatically (from the version); add a
    **summary** and note any **deviations** in the **Execution Details** panel.
 2. For a **setup-tracked** verification, the **Setups in this version** panel at
