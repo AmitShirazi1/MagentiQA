@@ -147,6 +147,20 @@ function vdRowsFor(vt, versionId, projectId) {
   return parent + kids;
 }
 
+// Order verifications by their full tag hierarchy, then alphabetically by title -
+// the same rule the PDF report uses. Each tag level is compared in turn, so a
+// verification with no deeper tag (e.g. just "services") sorts before ones that
+// extend it ("services" › "desktop background"); ties fall back to the title.
+function cmpTagsThenTitle(tagsA, titleA, tagsB, titleB) {
+  const pa = tagsA || [], pb = tagsB || [];
+  const n = Math.max(pa.length, pb.length);
+  for (let i = 0; i < n; i++) {
+    const x = (pa[i] || '').toLowerCase(), y = (pb[i] || '').toLowerCase();
+    if (x !== y) return x.localeCompare(y);
+  }
+  return (titleA || '').localeCompare(titleB || '');
+}
+
 // ── Version Detail ────────────────────────────────────────────────────────────
 async function renderVersionDetail(params = {}) {
   const { projectId, versionId } = params;
@@ -172,9 +186,10 @@ async function renderVersionDetail(params = {}) {
       if (!byTag[group]) byTag[group] = [];
       byTag[group].push(vt);
     }
-    // Within each category, order verifications alphabetically by title.
+    // Within each primary-tag card, order by the full tag hierarchy then title:
+    // secondary-tagless verifications first, then each secondary category in turn.
     for (const group of Object.values(byTag)) {
-      group.sort((a, b) => (a.test?.title || '').localeCompare(b.test?.title || ''));
+      group.sort((a, b) => cmpTagsThenTitle(a.test?.tags, a.test?.title, b.test?.tags, b.test?.title));
     }
 
     // A fresh visit starts unfiltered.
@@ -631,13 +646,12 @@ async function renderTests(params = {}) {
 
   try {
     const tests = await API.tests.list();
-    // Default order: by category (first tag) then alphabetical by title. Untagged
-    // verifications sort last. Clicking a sortable column header re-sorts on top.
+    // Default order: by full tag hierarchy then alphabetical by title (untagged
+    // last). Clicking a sortable column header re-sorts on top of this.
     tests.sort((a, b) => {
-      const ca = ((a.tags || [])[0] || '~').toLowerCase();
-      const cb = ((b.tags || [])[0] || '~').toLowerCase();
-      if (ca !== cb) return ca.localeCompare(cb);
-      return (a.title || '').localeCompare(b.title || '');
+      const ta = a.tags || [], tb = b.tags || [];
+      if (!ta.length !== !tb.length) return ta.length ? -1 : 1;   // untagged last
+      return cmpTagsThenTitle(ta, a.title, tb, b.title);
     });
 
     el.innerHTML = `

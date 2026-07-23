@@ -195,9 +195,11 @@ Execution Progress bar stacks the
 statuses into one segmented chart, with a small *“% complete · % passed · %
 failed”* label at its left edge (hover any segment for its count).
 
-The **Verifications** list groups tests by tag (an untagged verification falls
-under **general**), with the verifications inside each group ordered
-alphabetically by title. Every row is **colour-coded by its status** - a
+The **Verifications** list groups tests by their first tag (an untagged
+verification falls under **general**); inside each group they follow the full tag
+hierarchy then title - the ones with no further tag first, then each secondary
+category in turn, alphabetically by title within each. Every row is **colour-coded
+by its status** - a
 status-coloured left rail and a faint matching tint (green passed, red failed,
 dark-red blocked, blue in progress, amber partial), while *Not Started* rows stay
 plain - so a version's health reads at a glance without scanning the Status
@@ -283,8 +285,9 @@ in doubt.
 ## 6. The Verifications library
 
 The **Verifications** page is your reusable catalogue of test definitions,
-listed by category (first tag) then alphabetically by title, and searchable
-(clicking a column header re-sorts on top of that default order). Each definition
+listed by their full tag hierarchy then alphabetically by title (untagged ones
+last), and searchable (clicking a column header re-sorts on top of that default
+order). Each definition
 has:
 
 - An auto ID (`VT-0001`, `VT-0002`, …) that never changes.
