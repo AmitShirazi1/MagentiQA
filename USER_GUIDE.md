@@ -196,7 +196,8 @@ statuses into one segmented chart, with a small *“% complete · % passed · %
 failed”* label at its left edge (hover any segment for its count).
 
 The **Verifications** list groups tests by tag (an untagged verification falls
-under **general**). Every row is **colour-coded by its status** - a
+under **general**), with the verifications inside each group ordered
+alphabetically by title. Every row is **colour-coded by its status** - a
 status-coloured left rail and a faint matching tint (green passed, red failed,
 dark-red blocked, blue in progress, amber partial), while *Not Started* rows stay
 plain - so a version's health reads at a glance without scanning the Status
@@ -282,7 +283,9 @@ in doubt.
 ## 6. The Verifications library
 
 The **Verifications** page is your reusable catalogue of test definitions,
-grouped and searchable. Each definition has:
+listed by category (first tag) then alphabetically by title, and searchable
+(clicking a column header re-sorts on top of that default order). Each definition
+has:
 
 - An auto ID (`VT-0001`, `VT-0002`, …) that never changes.
 - Title, tags, description, preconditions, configuration, files, notes.
@@ -566,15 +569,22 @@ page and on each version card in a project:
   Setup text) and then the verification details, **organised under tag
   headlines** - the first tag is a top-level heading, the next a sub-heading, and
   so on (the same hierarchy as the Drive folder tree), with verifications that
-  share a tag path listed together beneath it (untagged ones under *General*).
-  Each step's **Pass/Fail** is
-  shown per verification; for a **setup-tracked** verification a step is rolled up
-  across all its setups - **Pass** if it passed in every setup, **Fail** if it
-  failed in every setup, and **Partially Passed** if it passed in some and failed
-  in others. The detail page also lists the verification's setups, each with its
-  verdict (Passed / Failed / Blocked / Not Started) and tester. Rendered via a
-  headless browser, falling back to a self-contained HTML file if none is
-  available. This is the report **with** pass/fail results.
+  share a tag path listed together beneath it and ordered **alphabetically by
+  title** within each group (untagged ones under *General*). Each verification's
+  detail page shows, per step, its **Pass/Fail** and the tester's **notes** (the
+  observed/actual result); for a **setup-tracked** verification a step's Pass/Fail
+  is rolled up across all its setups - **Pass** if it passed in every setup,
+  **Fail** if it failed in every setup, and **Partially Passed** if it passed in
+  some and failed in others. Below the steps the page carries the execution's
+  **Summary** and **Deviations / Comments** notes (as prominent body text), and its
+  **evidence** - images rendered inline, other files (videos, logs, PDFs) listed by
+  name - grouped by the step they belong to plus any general evidence. A
+  **setup-tracked** verification also lists its setups (each with its verdict -
+  Passed / Failed / Blocked / Not Started - and tester) followed by a **per-setup
+  breakdown** that repeats those step notes, summary/deviations and evidence for
+  each setup that carries them. Rendered via a headless browser, falling back to a
+  self-contained HTML file if none is available. This is the report **with**
+  pass/fail results.
 - **(B) Export PDF to Drive** - the same PDF report, uploaded to a Google Drive
   folder you choose (the picker opens at the configured export folder by default).
 - **(C) Export templates to Drive** - every verification written back to Drive as a

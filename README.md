@@ -121,7 +121,11 @@ lib/
                         summary stats, results overview, the version's default
                         setup page, then per-verification detail grouped under
                         nested tag headlines (first tag = level 1, mirroring the
-                        Drive folder tree), incl. setups
+                        Drive folder tree) and alphabetical by title within a
+                        group. Each detail carries per-step notes, the execution's
+                        summary + deviations/comments, and its evidence (images
+                        embedded inline, other files listed); setup-tracked ones
+                        add a per-setup breakdown repeating those for each setup
   setups.js             Shared replace-on-save persistence for a tracked test's
                         setups (preserves per-setup execution-time averages);
                         also defines the standard version setup template

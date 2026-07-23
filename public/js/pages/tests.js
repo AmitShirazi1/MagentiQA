@@ -172,6 +172,10 @@ async function renderVersionDetail(params = {}) {
       if (!byTag[group]) byTag[group] = [];
       byTag[group].push(vt);
     }
+    // Within each category, order verifications alphabetically by title.
+    for (const group of Object.values(byTag)) {
+      group.sort((a, b) => (a.test?.title || '').localeCompare(b.test?.title || ''));
+    }
 
     // A fresh visit starts unfiltered.
     _vdFilter = null;
@@ -627,6 +631,14 @@ async function renderTests(params = {}) {
 
   try {
     const tests = await API.tests.list();
+    // Default order: by category (first tag) then alphabetical by title. Untagged
+    // verifications sort last. Clicking a sortable column header re-sorts on top.
+    tests.sort((a, b) => {
+      const ca = ((a.tags || [])[0] || '~').toLowerCase();
+      const cb = ((b.tags || [])[0] || '~').toLowerCase();
+      if (ca !== cb) return ca.localeCompare(cb);
+      return (a.title || '').localeCompare(b.title || '');
+    });
 
     el.innerHTML = `
       <div class="page-header">
