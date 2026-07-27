@@ -361,12 +361,12 @@ strong { font-weight: 600; }
   align-items: center;
   gap: 10px;
   padding: 14px 16px;
-  height: var(--topbar-h);
+  min-height: var(--topbar-h);
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
 }
 
-.brand-logo-img { height: 24px; width: auto; display: block; flex-shrink: 0; min-width: 0; }
+.brand-logo-img { height: 48px; width: auto; max-width: 100%; display: block; flex-shrink: 0; min-width: 0; }
 
 .sidebar-toggle { margin-left: auto; flex-shrink: 0; }
 
@@ -1468,7 +1468,7 @@ input.invalid:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fail) 18%, 
 }
 
 .login-brand { text-align: center; margin-bottom: 26px; }
-.login-brand .brand-logo-img { height: 44px; margin: 0 auto 14px; }
+.login-brand .brand-logo-img { height: 88px; margin: 0 auto 14px; }
 .brand-sub { display: block; font-size: 12px; color: var(--text-muted); margin-top: 4px; letter-spacing: 0.2px; }
 
 .login-tabs { margin-bottom: 22px; }
