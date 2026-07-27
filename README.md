@@ -154,7 +154,7 @@ routes/
                         dashboard stats
 public/                 Single-page app (vanilla JS, no build step)
   index.html            Shell: login screen, sidebar, page containers, modal, toasts
-  favicon.svg           Browser-tab icon (the magenta "QA" mark)
+  favicon.png           Browser-tab icon (the magenta "QA" mark)
   css/app.css           The SPA's stylesheet (light + dark themes)
   fonts/                Self-hosted Inter + IBM Plex Mono (no CDN request)
   img/                  Static brand assets (magentiq-eye-logo.png - the PDF cover logo)
