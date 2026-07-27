@@ -69,6 +69,7 @@
 
   /* Geometry & elevation */
   --sidebar-w: 248px;
+  --sidebar-w-rail: 64px;
   --topbar-h:  56px;
   --radius-sm: 6px;
   --radius:    8px;
@@ -179,7 +180,9 @@ strong { font-weight: 600; }
   display: grid;
   grid-template-columns: var(--sidebar-w) 1fr;
   height: 100vh;
+  transition: grid-template-columns var(--t-med) var(--ease);
 }
+.app-shell.nav-collapsed { grid-template-columns: var(--sidebar-w-rail) 1fr; }
 
 .main-col { display: flex; flex-direction: column; min-width: 0; height: 100vh; }
 
@@ -363,7 +366,9 @@ strong { font-weight: 600; }
   flex-shrink: 0;
 }
 
-.brand-logo-img { height: 24px; width: auto; display: block; flex-shrink: 0; }
+.brand-logo-img { height: 24px; width: auto; display: block; flex-shrink: 0; min-width: 0; }
+
+.sidebar-toggle { margin-left: auto; flex-shrink: 0; }
 
 .sidebar-nav { flex: 1; padding: 10px 10px; overflow-y: auto; }
 
@@ -433,6 +438,29 @@ strong { font-weight: 600; }
 .user-info span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #user-name { font-size: 12.5px; font-weight: 600; color: var(--text-primary); }
 .user-role { font-size: 10.5px; color: var(--text-muted); letter-spacing: 0.3px; }
+
+/* Collapsed rail - icons only. The `nav-collapsed` class lives on the app shell
+   and is set by applySidebarState(): either from the stored preference or forced
+   on narrow viewports. Labels move into tooltips (title attributes). */
+.nav-collapsed .brand-logo-img,
+.nav-collapsed .nav-section-label,
+.nav-collapsed .nav-item > span,
+.nav-collapsed .sidebar-footer .user-info { display: none; }
+
+.nav-collapsed .sidebar-header { justify-content: center; padding: 14px 8px; }
+.nav-collapsed .sidebar-toggle { margin-left: 0; }
+.nav-collapsed .nav-item { justify-content: center; padding: 10px; }
+
+/* Pending-approval count has no room for digits - keep it as a corner dot */
+.nav-collapsed .nav-item > .badge-count {
+  display: block;
+  position: absolute; top: 5px; right: 5px;
+  width: 8px; height: 8px; padding: 0; margin: 0;
+  border-radius: 50%; font-size: 0; line-height: 0;
+}
+
+.nav-collapsed .sidebar-footer { flex-direction: column; gap: 10px; padding: 12px 8px; }
+.nav-collapsed .user-chip { flex: none; justify-content: center; }
 
 /* ── Page Header ───────────────────────────────────────────────────────────── */
 .page-header {
@@ -1577,14 +1605,9 @@ input.invalid:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fail) 18%, 
   #exec-layout { grid-template-columns: 1fr !important; }
 }
 
+/* Below this width the sidebar is locked to the collapsed rail (applied as
+   `nav-collapsed` by applySidebarState(), which also hides the toggle). */
 @media (max-width: 860px) {
-  :root { --sidebar-w: 60px; }
-  .sidebar .brand-mark, .sidebar .nav-item span, .sidebar .nav-section-label,
-  .sidebar-footer .user-info { display: none; }
-  .nav-item { justify-content: center; padding: 10px; }
-  .nav-item.active::before { left: -10px; }
-  .sidebar-header { justify-content: center; padding: 14px 8px; }
-  .sidebar-footer { justify-content: center; }
   .topbar-search { max-width: none; }
 }
 

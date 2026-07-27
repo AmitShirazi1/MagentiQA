@@ -6,6 +6,7 @@ let currentPage = 'dashboard';
 // ── Boot ──────────────────────────────────────────────────────────────────────
 window.addEventListener('DOMContentLoaded', async () => {
   applyStoredTheme();
+  initSidebar();
 
   // Invite acceptance link: /?invite=<token> - show the set-password view (pre-auth).
   const inviteToken = new URLSearchParams(location.search).get('invite');

@@ -238,6 +238,47 @@ function updateThemeIcon() {
   }
 }
 
+// ── Sidebar collapse ──────────────────────────────────────────────────────────
+// Two inputs: the user's stored preference, and the viewport. Under 860px there
+// isn't room for labels, so the rail is forced and the toggle is hidden - the
+// preference is kept untouched so it comes back on a wider window.
+const SIDEBAR_RAIL_MQ = window.matchMedia?.('(max-width: 860px)');
+let _sidebarCollapsed = localStorage.getItem('magentiqa-sidebar') === 'collapsed';
+
+function toggleSidebar() {
+  _sidebarCollapsed = !_sidebarCollapsed;
+  localStorage.setItem('magentiqa-sidebar', _sidebarCollapsed ? 'collapsed' : 'expanded');
+  applySidebarState();
+}
+
+function applySidebarState() {
+  const forced = !!SIDEBAR_RAIL_MQ?.matches;
+  const collapsed = forced || _sidebarCollapsed;
+  document.getElementById('app')?.classList.toggle('nav-collapsed', collapsed);
+
+  const btn = document.getElementById('sidebar-toggle');
+  if (btn) {
+    btn.classList.toggle('hidden', forced);
+    btn.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+    btn.setAttribute('aria-label', btn.title);
+    btn.setAttribute('aria-expanded', String(!collapsed));
+  }
+  document.getElementById('sidebar-icon-collapse')?.classList.toggle('hidden', collapsed);
+  document.getElementById('sidebar-icon-expand')?.classList.toggle('hidden', !collapsed);
+
+  // In the rail the label is gone, so carry it in a tooltip instead.
+  document.querySelectorAll('#sidebar .nav-item').forEach(item => {
+    const label = item.querySelector('span:not(.badge-count)')?.textContent.trim() || '';
+    if (collapsed && label) item.title = label;
+    else item.removeAttribute('title');
+  });
+}
+
+function initSidebar() {
+  applySidebarState();
+  SIDEBAR_RAIL_MQ?.addEventListener('change', applySidebarState);
+}
+
 // ── Status badge ──────────────────────────────────────────────────────────────
 function badge(status) {
   const s = (status || 'unknown').toLowerCase().replace(/[\s/]/g, '_');
