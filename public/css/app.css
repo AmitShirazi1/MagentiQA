@@ -443,9 +443,15 @@ strong { font-weight: 600; }
    and is set by applySidebarState(): either from the stored preference or forced
    on narrow viewports. Labels move into tooltips (title attributes). */
 .nav-collapsed .brand-logo-img,
-.nav-collapsed .nav-section-label,
 .nav-collapsed .nav-item > span,
 .nav-collapsed .sidebar-footer .user-info { display: none; }
+
+/* Section labels have no room either - keep the grouping as a hairline rule */
+.nav-collapsed .nav-section-label {
+  height: 1px; padding: 0; margin: 9px 8px;
+  background: var(--border-subtle); font-size: 0; overflow: hidden;
+}
+.nav-collapsed .sidebar-nav > .nav-section-label:first-child { display: none; }
 
 .nav-collapsed .sidebar-header { justify-content: center; padding: 14px 8px; }
 .nav-collapsed .sidebar-toggle { margin-left: 0; }

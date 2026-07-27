@@ -161,7 +161,8 @@ public/                 Single-page app (vanilla JS, no build step)
                         in the sidebar/login header; magentiq-eye-logo.png - the PDF cover logo)
   js/api.js             Fetch wrapper for all API calls (central 401 handling)
   js/app.js             Bootstrap, auth, History-API navigation (Back/Forward works)
-  js/ui.js              Shared UI helpers (toast, modal, badges, theming, escaping)
+  js/ui.js              Shared UI helpers (toast, modal, badges, theming, sidebar
+                        collapse, escaping)
   js/pages/*.js         One file per page: dashboard, projects, tests, trackers,
                         import, approvals, audit, admin
 scripts/
