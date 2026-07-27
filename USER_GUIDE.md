@@ -98,13 +98,15 @@ The left sidebar is your main navigation:
 | **Audit Trail** | The immutable history of every action |
 | **Admin** | Users, data export, integrations, **backups** (administrators only - hidden for other roles) |
 
-**Collapsing the sidebar.** The icon at the top of the sidebar (a panel with an
-arrow) collapses it to a narrow strip of icons, giving pages more room; click it
-again to bring the labels back. Hover an icon while collapsed to see its name.
-Your choice is remembered on this device. On narrow windows the sidebar stays
-collapsed automatically and the icon is hidden.
+**Collapsing the sidebar.** The panel icon next to the logo collapses the sidebar
+to a narrow strip of icons, giving pages more room; click it again to bring the
+labels back. Hover an icon while collapsed to see its name. Your choice is
+remembered on this device. On narrow windows the sidebar stays collapsed
+automatically and the icon is hidden.
 
-The **top bar** adds three tools available on every page:
+The **top bar** runs across the full width of the window, above the sidebar, and
+is the same on every page. On the left it holds the MagentiQA logo and the
+collapse icon; alongside them are three tools:
 
 - **Global search** - press **/** anywhere (or click the search box) to search
   pages and verifications by title or ID; picking a verification jumps to the

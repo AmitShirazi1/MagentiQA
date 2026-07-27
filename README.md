@@ -153,12 +153,13 @@ routes/
                         (incl. invites, deactivation, password reset), approvals,
                         dashboard stats
 public/                 Single-page app (vanilla JS, no build step)
-  index.html            Shell: login screen, sidebar, page containers, modal, toasts
+  index.html            Shell: login screen, app grid (top bar / collapsible sidebar /
+                        content), page containers, modal, toasts
   favicon.png           Browser-tab icon (the magenta "QA" mark)
   css/app.css           The SPA's stylesheet (light + dark themes)
   fonts/                Self-hosted Inter + IBM Plex Mono (no CDN request)
   img/                  Static brand assets (magentiq-logo.png - the MagentiQA wordmark, used
-                        in the sidebar/login header; magentiq-eye-logo.png - the PDF cover logo)
+                        in the top bar/login card; magentiq-eye-logo.png - the PDF cover logo)
   js/api.js             Fetch wrapper for all API calls (central 401 handling)
   js/app.js             Bootstrap, auth, History-API navigation (Back/Forward works)
   js/ui.js              Shared UI helpers (toast, modal, badges, theming, sidebar
