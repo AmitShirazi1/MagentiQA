@@ -5,7 +5,9 @@
 #   docker compose down               stop
 #
 # Once running, MagentiQA is reachable from any PC on the same network at
-#   http://<this-PC's-LAN-IP>:3000   (e.g. http://192.168.1.20:3000)
+#   http://magentiqa.local            (mDNS name published by this PC - see README
+#                                      "Friendly name (magentiqa.local)")
+#   http://<this-PC's-LAN-IP>         (always works, name or no name)
 # for as long as this PC is on and the container is up.
 
 services:
@@ -23,13 +25,15 @@ services:
     # stop` shuts down gracefully (WAL checkpoint) instead of a 10s SIGKILL.
     init: true
 
-    # Publish on all interfaces so other machines on the LAN can connect. To keep
-    # it private to this PC instead, change to "127.0.0.1:3000:3000".
-    # NOTE: the container listens on the PORT from .env (default 3000) - if you
-    # change PORT there, update the right-hand side here to match, or the
-    # container becomes unreachable.
+    # Publish on all interfaces so other machines on the LAN can connect. Host
+    # port 80 is the default HTTP port, so users reach the app without typing a
+    # port at all (http://magentiqa.local). Docker binds the privileged port as
+    # root before dropping to the uid above, so no extra host setup is needed.
+    # To keep it private to this PC instead, change to "127.0.0.1:80:3000".
+    # NOTE: the right-hand side is the container's listen port and must match the
+    # PORT from .env (default 3000), or the container becomes unreachable.
     ports:
-      - "3000:3000"
+      - "80:3000"
 
     # Persist all state on the host - the database, evidence/PDFs/imports, and
     # backups survive container restarts and rebuilds. .env (secrets) is mounted

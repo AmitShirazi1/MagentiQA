@@ -118,6 +118,7 @@ scheduleSweeps(); // remove orphaned evidence files + dangling version-test link
 const PORT = process.env.PORT || 3000;
 const server = app.listen(PORT, () => {
   console.log(`\n✅  MagentiQA running → http://localhost:${PORT}`);
+  if (process.env.PUBLIC_URL) console.log(`   On the network : ${process.env.PUBLIC_URL}`);
   console.log(`   Default login : sysadmin / admin123`);
   console.log(`   Data stored in: ${path.join(__dirname, 'data', 'magentiqa.db')}\n`);
 });
