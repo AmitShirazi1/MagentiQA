@@ -280,9 +280,8 @@ async function deleteVersion(projectId, versionId, name) {
 // Both confirm dialogs must say so - hence the shared note below.
 
 function clearsFolderNote(pathNames) {
-  return `Anything already in “${pathNames}” is moved out first - the export replaces the `
-       + 'folder\'s contents. Nothing is deleted: it goes to “MagentiQA trashcan” in your '
-       + 'Drive root, in a folder stamped with the export time, and can be moved back.';
+  return `All exisiting content in the Drive folder will be deleted. `
+       + 'You can find the deleted content in “MagentiQA trashcan” in your Drive root';
 }
 
 // (A) Download the PDF report (every verification with its pass/fail + approvals).
@@ -304,7 +303,7 @@ async function exportReportPdfToDrive(versionId, btn) {
       startFolder: st.exportFolder,
       onSelect: async ({ id, pathNames }) => {
         const ok = await confirmDialog('Export PDF report to Drive?',
-          `Uploads this version's PDF report - results and approvals - to “${pathNames}”.`,
+          `Uploads this version's PDF report containing all test results to:\n${pathNames}`,
           { confirmLabel: 'Export', note: clearsFolderNote(pathNames) });
         if (!ok) return;
         const original = btn ? btn.innerHTML : '';
@@ -342,7 +341,7 @@ async function exportTemplatesToDrive(versionId, btn) {
       startFolder: st.importFolder,
       onSelect: async ({ id, pathNames }) => {
         const ok = await confirmDialog('Export verification templates to Drive?',
-          `Writes every verification in this version to “${pathNames}” as a blank .docx template - no results. Tags become subfolders; setup-tracked verifications also get their .xlsx tracker.`,
+          `Writes every verification in this version to:\n${pathNames}\nas a blank .docx template without the results.\n\tTags become subfolders.\n\tSetup-tracked verifications also get their .xlsx tracker.`,
           { confirmLabel: 'Export', note: clearsFolderNote(pathNames) });
         if (!ok) return;
         const original = btn ? btn.innerHTML : '';
