@@ -64,7 +64,14 @@ Project  →  Version  →  Verification (in that version)  →  Execution  → 
 
 ## 2. Logging in
 
-Open the app in your browser (default **http://localhost:3000**).
+Open **http://magentiqa.local** in your browser - that's the whole address, no IP
+and no port number. (On the PC that hosts the app you can also use
+**http://localhost:3000** when running it directly with `npm start`.)
+
+> If the name doesn't open, type the full `http://magentiqa.local` rather than just
+> `magentiqa.local` - some browsers treat the bare name as a search. Should it
+> still fail, your PC may be on a different network segment than the host; ask
+> your administrator for its IP address, which always works.
 
 - Accounts are created by an administrator - there is no public sign-up. The
   initial admin logs in with the seeded account `sysadmin` / `admin123` (change
@@ -274,13 +281,14 @@ From a version you can also:
   any time to view its full content and last results.)
 - **Reset** a verification to *Not Started* (the reset icon, shown once it has been
   run): permanently deletes its executions, signatures and uploaded evidence **in
-  this version**, returning it to a clean slate. Limited to admins and QA engineers
-  and recorded in the audit trail; the library definition and other versions are
-  untouched.
+  this version**, returning it to a clean slate. The library definition and other
+  versions are untouched.
 - **Unlink** a verification from the version (the unlink icon on its row): it's
   removed from this version, along with its runs here, but stays in the library and
-  in other versions. Limited to admins, approvers and QA engineers, and recorded in
-  the audit trail.
+  in other versions.
+
+  Both actions destroy signed results, so both are recorded in the audit trail with
+  who did it and when.
 - **Edit version** - rename the version, set its workflow status, and edit the
   **Default Setup** text. (Renaming a version also renames its PDF report file,
   which is named after the project and version.)
@@ -680,7 +688,7 @@ deactivate or demote the only remaining active admin.
 | Role | Typically… | Can additionally |
 |------|------------|------------------|
 | **ADMIN** | The seeded `sysadmin`, or anyone an admin promotes | Everything: invite/deactivate users, change roles, reset passwords, delete projects/versions, resolve approvals, create backups, the Admin page |
-| **Approver** | Assigned by admin | Approve/reject version sign-offs; delete verifications and unlink them from a version |
+| **Approver** | Assigned by admin | Approve/reject version sign-offs; delete, unlink and reset verifications |
 | **QA Engineer** | Default for invited accounts | Day-to-day work incl. deleting, resetting and unlinking verifications |
 
 Permissions are enforced on the server, and the UI hides buttons you can't use. Every

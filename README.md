@@ -49,24 +49,52 @@ docker compose logs -f
 docker compose down
 ```
 
-Then open **http://localhost:3000** on the host, or from any other PC on the
-network **http://172.16.16.60:3000** (this host's LAN IP - confirm anytime with
-`hostname -I`). Log in with `sysadmin` / `admin123`.
+The container publishes host port **80**, the default HTTP port, so no port number
+is needed in the URL. Open **http://magentiqa.local** (see
+[Friendly name](#friendly-name-magentiqalocal) below) or **http://172.16.16.60**
+(this host's LAN IP - confirm anytime with `hostname -I`). Log in with
+`sysadmin` / `admin123`.
 
 Notes:
-- **Port already in use?** The container publishes host port `3000`. If you also
-  run `npm start` on the host, stop that first (the container replaces it) or
-  remap the port in `docker-compose.yml` (e.g. `"3001:3000"`).
+- **Port already in use?** If something else on the host serves port `80`, or you
+  are also running `npm start` (which listens on `3000`), stop it first or remap
+  the host side of the compose mapping (e.g. `"8080:3000"`).
 - **Firewall.** Other machines can connect only if the host firewall allows
-  inbound `3000` (e.g. `sudo ufw allow 3000/tcp`).
+  inbound HTTP and mDNS (e.g. `sudo ufw allow 80/tcp && sudo ufw allow 5353/udp`).
 - **Secrets.** Keep `SIGNATURE_SECRET` in `.env` stable - changing it invalidates
   every existing electronic signature. `.env` is mounted read-only.
 - **After code changes**, re-run `docker compose up -d --build` to rebuild.
 - **Changing the port?** Adjust the host side of the compose mapping (e.g.
-  `"8080:3000"`) rather than `PORT` in `.env` - the mapping and the container's
-  listen port must agree.
+  `"8080:3000"`) rather than `PORT` in `.env` - the right-hand side is the
+  container's listen port and must agree with `PORT`.
 - **Keep it private to the host** instead of the LAN by changing the port mapping
-  to `"127.0.0.1:3000:3000"`.
+  to `"127.0.0.1:80:3000"`.
+
+### Friendly name (magentiqa.local)
+
+So users don't have to remember an IP, the host advertises itself on the local
+network as **`magentiqa.local`** over mDNS. Run once on the host (needs root):
+
+```bash
+sudo sh scripts/setup-dns.sh              # or: sudo NAME=qa sh scripts/setup-dns.sh
+```
+
+The script sets the published name in `/etc/avahi/avahi-daemon.conf`
+(`[server] host-name=`) and restarts `avahi-daemon`. It is idempotent, and re-running
+it with a different `NAME` retargets the name. Also set `PUBLIC_URL=http://magentiqa.local`
+in `.env` so invite links use the name.
+
+- **No client setup.** Windows 10+, macOS and Linux resolve `.local` names
+  natively; nothing is installed on the users' PCs.
+- **Survives IP changes.** avahi answers with the host's current address, so DHCP
+  renewals or switching between Ethernet and Wi-Fi don't break the name.
+- **Same subnet only.** mDNS is not routed between VLANs/subnets. For a name that
+  works network-wide, add an `A` record for `172.16.16.60` on the router or
+  internal DNS server instead, and point `PUBLIC_URL` at that name.
+- The system hostname is unchanged - only the mDNS-published name. Note this
+  replaces the machine's previous `.local` name (`magentiq.local`).
+- Users should type `http://magentiqa.local`; some browsers otherwise treat a bare
+  `.local` name as a search term.
 
 ## Core Concepts & Data Model
 
@@ -169,6 +197,7 @@ public/                 Single-page app (vanilla JS, no build step)
 scripts/
   seed.js               Demo user + CI service account + sample project/version
   backup.js             CLI wrapper around lib/backup.js (npm run backup)
+  setup-dns.sh          Publish the host as magentiqa.local over mDNS (run once, as root)
 data/
   magentiqa.db          THE database (SQLite, WAL mode)
   legacy-json/          Pre-migration JSON files, kept as a backup
@@ -250,7 +279,7 @@ All routes are under `/api` and require a session cookie (log in first), except
 | Projects | `GET/POST /projects` · `GET/PUT/DELETE /projects/:id` (PUT writes only name/type/description/status/gitRepo/gitBranch; DELETE is ADMIN, cascade) |
 | Versions | `GET/POST /projects/:pid/versions` · `GET/PUT /projects/:pid/versions/:vid` (PUT writes only name/status/defaultSetup) · `DELETE /projects/:pid/versions/:vid` (ADMIN, cascade) |
 | Tests | `GET/POST /tests` · `GET/PUT /tests/:id` (PUT writes only the definition's own fields - `testId`/`type`/averages are server-managed; editing the **steps/expected results** auto-resets that verification to `NOT_STARTED` in every open version, and editing one **setup's** details resets only that setup - see *Auto-reset on edit* below) · `DELETE /tests/:id` (ADMIN/APPROVER/QA_ENGINEER) · `POST /tests/:id/convert` (STANDARD ↔ SETUP_TRACKED) |
-| Version-tests | `GET/POST /tests/version/:vid` · `PUT /tests/version/:vid/:vtId` (writes only `configurations`/`assignedTo` - `status` is derived from signed executions and can never be set directly) · `DELETE /tests/version/:vid/:vtId` (ADMIN/APPROVER/QA_ENGINEER - unlink, drops this link's history) · `POST /tests/version/:vid/:vtId/reset` (ADMIN/QA_ENGINEER - wipe executions, back to NOT_STARTED) |
+| Version-tests | `GET/POST /tests/version/:vid` · `PUT /tests/version/:vid/:vtId` (writes only `configurations`/`assignedTo` - `status` is derived from signed executions and can never be set directly) · `DELETE /tests/version/:vid/:vtId` (ADMIN/APPROVER/QA_ENGINEER - unlink, drops this link's history) · `POST /tests/version/:vid/:vtId/reset` (ADMIN/APPROVER/QA_ENGINEER - wipe executions, back to NOT_STARTED) |
 | Executions | `GET/POST /executions` (result must be `PASSED/FAILED/BLOCKED/IN_PROGRESS/NOT_APPLICABLE`; all writes are one transaction) · `GET /executions/:id` · `GET /executions/drafts?versionTestId` · `PUT /executions/draft` (upsert the shared in-progress draft) · `POST /executions/:id/sign` (ADMIN/APPROVER; `REVIEWED`/`APPROVED` counter-signatures only) · `GET /executions/:id/verify` |
 | Evidence | `GET/POST /executions/:id/evidence` (validated before anything is written) · `GET .../:evId/download` · `DELETE .../:evId` |
 | Import | `POST /import/preview` · `POST /import/folder` · `POST /import/save` · `POST /import/save-batch` |
@@ -421,10 +450,12 @@ Copy `.env.example` to `.env`:
 
 ```
 PORT=3000
-PUBLIC_URL=http://192.168.1.20:3000         # optional - this host's address as
-                                            #   reached from other machines; makes
-                                            #   invite links absolute instead of
-                                            #   "localhost". Unset for single-machine use
+PUBLIC_URL=http://magentiqa.local           # optional - this host as reached from
+                                            #   other machines (mDNS name, or an
+                                            #   address like http://192.168.1.20);
+                                            #   makes invite links absolute instead
+                                            #   of "localhost". Unset for
+                                            #   single-machine use
 SESSION_SECRET=your_long_random_string     # cookie signing (warned at boot if unset)
 SIGNATURE_SECRET=another_long_random_string # e-signature HMAC key - don't change
                                             # after signatures exist, or verification
@@ -454,6 +485,7 @@ The `.env` file is loaded automatically at startup (`lib/env.js`).
 | `npm run dev` | Same as `npm start` (alias) |
 | `npm run seed` | Seed demo data + the CI service account (idempotent) |
 | `npm run backup` | Snapshot DB + storage + code into `backups/magentiqa-backup_<timestamp>.zip` (same as the Admin → Backup button) |
+| `sudo sh scripts/setup-dns.sh` | One-time host setup: publish this PC as `magentiqa.local` over mDNS (see [Friendly name](#friendly-name-magentiqalocal)) |
 
 ## Tech Stack
 
@@ -475,18 +507,20 @@ no self-registration); the invitee opens the link once and sets their own passwo
 | Role | Granted to | Can additionally… |
 |------|-----------|-------------------|
 | `ADMIN` | The seeded `sysadmin`; assigned by an admin | Everything: invite/deactivate users, change roles, reset passwords, delete projects/versions, resolve approvals, review/approve executions, backups, the Admin page |
-| `APPROVER` | Assigned by an admin | Resolve (approve/reject) version sign-offs; add `REVIEWED`/`APPROVED` counter-signatures to executions; delete verification definitions and unlink them from a version |
+| `APPROVER` | Assigned by an admin | Resolve (approve/reject) version sign-offs; add `REVIEWED`/`APPROVED` counter-signatures to executions; delete, unlink and reset verifications |
 | `QA_ENGINEER` | Default for invited accounts | Full day-to-day work incl. deleting/resetting/unlinking verification definitions |
 
 Enforced server-side: all `/api/users*` admin actions (ADMIN); project and
 version deletes (ADMIN); `PUT /api/approvals/:id` and execution
-counter-signatures (ADMIN/APPROVER); test delete and version-test unlink
-(ADMIN/APPROVER/QA_ENGINEER); version-test reset (ADMIN/QA_ENGINEER). Every path
-that erases signed history is role-guarded - approvers hold that authority for
-removing a verification outright (from the library or from one version), while
-rewinding a verification's runs in place stays with admins and QA engineers. The
-UI hides buttons (and the Admin nav item, and the approvals notification badge)
-for roles that can't use them.
+counter-signatures (ADMIN/APPROVER); test delete, version-test unlink and reset
+(ADMIN/APPROVER/QA_ENGINEER). The destructive-action guards are deliberately
+uniform: every path that erases signed history requires the same authority - which
+all three roles now hold, so in practice any active account may delete, unlink or
+reset a verification, and the audit trail (not the role check) is what makes those
+actions accountable. The guards are still listed explicitly rather than dropped,
+so an account with an unrecognised legacy role is refused. The UI hides buttons
+(and the Admin nav item, and the approvals notification badge) for roles that
+can't use them.
 
 **Account lifecycle.** Deactivation is soft (`user.active = false`) - it blocks login
 and existing sessions but preserves the user's signatures and audit history; accounts

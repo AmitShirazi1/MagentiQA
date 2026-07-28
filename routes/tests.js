@@ -428,8 +428,9 @@ router.put('/version/:versionId/:vtId', requireAuth, (req, res) => {
 
 // POST /api/tests/version/:versionId/:vtId/reset - wipe this verification's
 // execution history in the version and return it to NOT_STARTED. Deletes signed
-// records, so it is limited to ADMIN / QA_ENGINEER.
-router.post('/version/:versionId/:vtId/reset', requireAuth, requireRole('ADMIN', 'QA_ENGINEER'), (req, res) => {
+// records, so it carries the same guard as delete/unlink: ADMIN, APPROVER or
+// QA_ENGINEER.
+router.post('/version/:versionId/:vtId/reset', requireAuth, requireRole('ADMIN', 'APPROVER', 'QA_ENGINEER'), (req, res) => {
   const before = db.versionTests.findById(req.params.vtId);
   if (!before) return res.status(404).json({ error: 'Not found' });
 
