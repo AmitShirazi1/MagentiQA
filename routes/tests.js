@@ -254,8 +254,8 @@ router.put('/:id', requireAuth, (req, res) => {
 });
 
 // Destroys signed execution history everywhere the definition is linked - same
-// authority as reset/unlink: ADMIN or QA_ENGINEER.
-router.delete('/:id', requireAuth, requireRole('ADMIN', 'QA_ENGINEER'), (req, res) => {
+// authority as unlinking: ADMIN, APPROVER or QA_ENGINEER.
+router.delete('/:id', requireAuth, requireRole('ADMIN', 'APPROVER', 'QA_ENGINEER'), (req, res) => {
   const before = db.tests.findById(req.params.id);
   if (!before) return res.status(404).json({ error: 'Not found' });
   const files = [];
@@ -449,8 +449,8 @@ router.post('/version/:versionId/:vtId/reset', requireAuth, requireRole('ADMIN',
 });
 
 // DELETE /api/tests/version/:versionId/:vtId - unlinking destroys this link's
-// signed history, so it carries the same role guard as reset.
-router.delete('/version/:versionId/:vtId', requireAuth, requireRole('ADMIN', 'QA_ENGINEER'), (req, res) => {
+// signed history, so it carries the same role guard as deleting the definition.
+router.delete('/version/:versionId/:vtId', requireAuth, requireRole('ADMIN', 'APPROVER', 'QA_ENGINEER'), (req, res) => {
   const before = db.versionTests.findById(req.params.vtId);
   if (!before) return res.status(404).json({ error: 'Not found' });
   // Unlinking also drops this link's executions, signatures, evidence, drafts

@@ -279,7 +279,8 @@ From a version you can also:
   untouched.
 - **Unlink** a verification from the version (the unlink icon on its row): it's
   removed from this version, along with its runs here, but stays in the library and
-  in other versions.
+  in other versions. Limited to admins, approvers and QA engineers, and recorded in
+  the audit trail.
 - **Edit version** - rename the version, set its workflow status, and edit the
   **Default Setup** text. (Renaming a version also renames its PDF report file,
   which is named after the project and version.)
@@ -679,7 +680,7 @@ deactivate or demote the only remaining active admin.
 | Role | Typically… | Can additionally |
 |------|------------|------------------|
 | **ADMIN** | The seeded `sysadmin`, or anyone an admin promotes | Everything: invite/deactivate users, change roles, reset passwords, delete projects/versions, resolve approvals, create backups, the Admin page |
-| **Approver** | Assigned by admin | Approve/reject version sign-offs |
+| **Approver** | Assigned by admin | Approve/reject version sign-offs; delete verifications and unlink them from a version |
 | **QA Engineer** | Default for invited accounts | Day-to-day work incl. deleting, resetting and unlinking verifications |
 
 Permissions are enforced on the server, and the UI hides buttons you can't use. Every

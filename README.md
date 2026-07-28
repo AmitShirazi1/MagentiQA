@@ -249,8 +249,8 @@ All routes are under `/api` and require a session cookie (log in first), except
 | Auth | `POST /auth/login` (throttled: 5 failures per 15 min per IP+username) · `POST /auth/logout` · `GET /auth/me` · `GET /auth/invite/:token` · `POST /auth/invite/:token/accept` (set password, activate) · `POST /auth/password` (self-service change) |
 | Projects | `GET/POST /projects` · `GET/PUT/DELETE /projects/:id` (PUT writes only name/type/description/status/gitRepo/gitBranch; DELETE is ADMIN, cascade) |
 | Versions | `GET/POST /projects/:pid/versions` · `GET/PUT /projects/:pid/versions/:vid` (PUT writes only name/status/defaultSetup) · `DELETE /projects/:pid/versions/:vid` (ADMIN, cascade) |
-| Tests | `GET/POST /tests` · `GET/PUT /tests/:id` (PUT writes only the definition's own fields - `testId`/`type`/averages are server-managed; editing the **steps/expected results** auto-resets that verification to `NOT_STARTED` in every open version, and editing one **setup's** details resets only that setup - see *Auto-reset on edit* below) · `DELETE /tests/:id` (ADMIN/QA_ENGINEER) · `POST /tests/:id/convert` (STANDARD ↔ SETUP_TRACKED) |
-| Version-tests | `GET/POST /tests/version/:vid` · `PUT /tests/version/:vid/:vtId` (writes only `configurations`/`assignedTo` - `status` is derived from signed executions and can never be set directly) · `DELETE /tests/version/:vid/:vtId` (ADMIN/QA_ENGINEER - unlink, drops this link's history) · `POST /tests/version/:vid/:vtId/reset` (ADMIN/QA_ENGINEER - wipe executions, back to NOT_STARTED) |
+| Tests | `GET/POST /tests` · `GET/PUT /tests/:id` (PUT writes only the definition's own fields - `testId`/`type`/averages are server-managed; editing the **steps/expected results** auto-resets that verification to `NOT_STARTED` in every open version, and editing one **setup's** details resets only that setup - see *Auto-reset on edit* below) · `DELETE /tests/:id` (ADMIN/APPROVER/QA_ENGINEER) · `POST /tests/:id/convert` (STANDARD ↔ SETUP_TRACKED) |
+| Version-tests | `GET/POST /tests/version/:vid` · `PUT /tests/version/:vid/:vtId` (writes only `configurations`/`assignedTo` - `status` is derived from signed executions and can never be set directly) · `DELETE /tests/version/:vid/:vtId` (ADMIN/APPROVER/QA_ENGINEER - unlink, drops this link's history) · `POST /tests/version/:vid/:vtId/reset` (ADMIN/QA_ENGINEER - wipe executions, back to NOT_STARTED) |
 | Executions | `GET/POST /executions` (result must be `PASSED/FAILED/BLOCKED/IN_PROGRESS/NOT_APPLICABLE`; all writes are one transaction) · `GET /executions/:id` · `GET /executions/drafts?versionTestId` · `PUT /executions/draft` (upsert the shared in-progress draft) · `POST /executions/:id/sign` (ADMIN/APPROVER; `REVIEWED`/`APPROVED` counter-signatures only) · `GET /executions/:id/verify` |
 | Evidence | `GET/POST /executions/:id/evidence` (validated before anything is written) · `GET .../:evId/download` · `DELETE .../:evId` |
 | Import | `POST /import/preview` · `POST /import/folder` · `POST /import/save` · `POST /import/save-batch` |
@@ -475,16 +475,18 @@ no self-registration); the invitee opens the link once and sets their own passwo
 | Role | Granted to | Can additionally… |
 |------|-----------|-------------------|
 | `ADMIN` | The seeded `sysadmin`; assigned by an admin | Everything: invite/deactivate users, change roles, reset passwords, delete projects/versions, resolve approvals, review/approve executions, backups, the Admin page |
-| `APPROVER` | Assigned by an admin | Resolve (approve/reject) version sign-offs; add `REVIEWED`/`APPROVED` counter-signatures to executions |
+| `APPROVER` | Assigned by an admin | Resolve (approve/reject) version sign-offs; add `REVIEWED`/`APPROVED` counter-signatures to executions; delete verification definitions and unlink them from a version |
 | `QA_ENGINEER` | Default for invited accounts | Full day-to-day work incl. deleting/resetting/unlinking verification definitions |
 
 Enforced server-side: all `/api/users*` admin actions (ADMIN); project and
 version deletes (ADMIN); `PUT /api/approvals/:id` and execution
-counter-signatures (ADMIN/APPROVER); test delete, version-test unlink, and reset
-(ADMIN/QA_ENGINEER). The destructive-action guards are deliberately uniform -
-every path that erases signed history requires the same authority. The UI hides
-buttons (and the Admin nav item, and the approvals notification badge) for
-roles that can't use them.
+counter-signatures (ADMIN/APPROVER); test delete and version-test unlink
+(ADMIN/APPROVER/QA_ENGINEER); version-test reset (ADMIN/QA_ENGINEER). Every path
+that erases signed history is role-guarded - approvers hold that authority for
+removing a verification outright (from the library or from one version), while
+rewinding a verification's runs in place stays with admins and QA engineers. The
+UI hides buttons (and the Admin nav item, and the approvals notification badge)
+for roles that can't use them.
 
 **Account lifecycle.** Deactivation is soft (`user.active = false`) - it blocks login
 and existing sessions but preserves the user's signatures and audit history; accounts
