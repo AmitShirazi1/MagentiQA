@@ -704,10 +704,36 @@ The **Audit Trail** page is an immutable, searchable log of every
 verification-relevant event: `CREATE`, `UPDATE`, `DELETE`, `RESET`, `EXECUTE`,
 `SIGN`, `APPROVE` (covering both approve and reject resolutions), `IMPORT`,
 `EXPORT`. Each entry records the user, timestamp, IP address, and a before/after
-diff. Click an entry for full detail. A free-text filter matches the user,
-action, entity and summary; the **action** dropdown narrows to one action type.
-Entries load 200 at a time, newest first - **Load older entries** at the bottom
-pages further back.
+diff.
+
+**The table.** Every row names the record the event was about - a verification by
+`VT-xxxx` and title, a version as *Project › Version*, a run by its verdict - and,
+underneath, where it happened and what changed (e.g. *Status: Verified →
+Released*). Records that have since been deleted are still named, marked
+*(deleted)*.
+
+**Filters.** The free-text box matches the user, the action, the record's name and
+the project / version / verification around it - so typing a version name or a
+`VT-xxxx` shows everything that touched it. The **actions** and **record types**
+dropdowns narrow further. Entries load 200 at a time, newest first - **Load older
+entries** at the bottom pages further back.
+
+**The detail card.** Click any row. The card opens with a plain-English line -
+*"Amit Shirazi granted the version sign-off"* - the record's name, and when it
+happened. Below that:
+
+- **Where** - the project, version, verification, setup, execution or account
+  involved. Each is a link: click to open that project, version or verification.
+- **Linked versions** (verifications only) - the versions the verification is
+  linked to, answering "where did this import land?". These are today's links, not
+  a snapshot of the moment.
+- **Changes** - the fields that differ, before and after, with friendly names and
+  readable values (dates, durations, tags, statuses). An edit opens on just the
+  changed fields; tick **Show unchanged fields** for the whole record. Creations
+  and deletions show the record as a single column. Wherever a field holds an ID,
+  the name it refers to is shown with the raw ID kept beneath it.
+- The technical footer carries the record type, record and entry IDs, the IP
+  address and the browser used.
 
 ---
 

@@ -6,6 +6,7 @@ const fs       = require('fs');
 const crypto   = require('crypto');
 const db       = require('../lib/db');
 const { audit }           = require('../lib/audit');
+const { enrichAuditLog, enrichAuditLogs } = require('../lib/auditContext');
 const { requireAuth, requireRole, setUserPassword, ROLES } = require('../lib/auth');
 const { parseDocxTest }   = require('../lib/parsers/docx');
 const { parseMarkdownTest } = require('../lib/parsers/markdown');
@@ -306,7 +307,13 @@ function persistParsedTest(parsed, versionId, req) {
     }
   }
 
-  audit(req.user.id, 'IMPORT', 'tests', test.id, null, test, req);
+  // Record the version the import targeted (so the entry names where the
+  // verification landed - it is event metadata, not a field of the definition,
+  // hence the distinct key) and, when the import wrote onto an existing
+  // definition, the record it replaced: an import is a create *or* an edit, and
+  // the trail has to say which.
+  audit(req.user.id, 'IMPORT', 'tests', test.id, existing || null,
+    versionId ? { ...test, importedIntoVersionId: versionId } : test, req);
   return { test, wasUpdated: !!existing };
 }
 
@@ -443,19 +450,16 @@ router.get('/audit', requireAuth, (req, res) => {
     offset: parseInt(offset),
   });
 
-  const result = logs.map(l => {
-    const user = db.users.findById(l.userId);
-    return { ...l, userName: user?.name || l.userId };
-  });
-  res.json(result);
+  // Each entry carries `context`: the actor, the record it is about and the
+  // project / version / verification around it, resolved to names (lib/auditContext).
+  res.json(enrichAuditLogs(logs));
 });
 
 // GET /api/audit/:id - full detail for one audit entry
 router.get('/audit/:id', requireAuth, (req, res) => {
   const log = db.auditLogs.findById(req.params.id);
   if (!log) return res.status(404).json({ error: 'Not found' });
-  const user = db.users.findById(log.userId);
-  res.json({ ...log, userName: user?.name || log.userId });
+  res.json(enrichAuditLog(log));
 });
 
 // ── Users ─────────────────────────────────────────────────────────────────────

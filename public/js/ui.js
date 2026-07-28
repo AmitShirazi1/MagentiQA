@@ -636,11 +636,15 @@ const FEED_VERBS = {
 function feedItem(log) {
   const tone = FEED_TONES[log.action] || 'info';
   const icon = FEED_ICONS[log.action] || ICONS.doc;
-  let target = '';
-  try {
-    const after = log.after ? JSON.parse(log.after) : null;
-    target = after?.title || after?.name || '';
-  } catch {}
+  // GET /api/audit resolves the record each entry is about (lib/auditContext);
+  // fall back to the raw payload for anything it couldn't name.
+  let target = log.context?.subject?.label || '';
+  if (!target) {
+    try {
+      const after = log.after ? JSON.parse(log.after) : null;
+      target = after?.title || after?.name || '';
+    } catch {}
+  }
   const entityLabels = {
     tests: 'verification', versionTests: 'version link', versions: 'version',
     projects: 'project', executions: 'execution', approvals: 'approval',

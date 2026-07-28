@@ -123,7 +123,7 @@ AuditLog  (immutable trail of every CREATE/UPDATE/DELETE/RESET/EXECUTE/APPROVE/S
 | **Approval** | A **version-level** sign-off request (`scope: 'VERSION'`). Requested manually, or automatically once the version reaches 100% **unit** coverage (every execution unit has a terminal verdict - Passed/Failed/N&#8288;/&#8288;A - so every setup of a setup-tracked verification must have a verdict). An ADMIN/APPROVER resolving it as `APPROVED` writes the version's `APPROVED` signature (the report's "Approved By"); regressing below 100% withdraws an auto-request. (Legacy per-version-test approvals are still supported.) |
 | **User** | An account: `name`, `username`, bcrypt `passwordHash`, `role` (ADMIN/APPROVER/QA_ENGINEER), and `active` (deactivated accounts can't log in but keep their signatures & history). |
 | **Invite** | An admin-issued, single-use, 7-day-expiring token carrying the new account's name/username/role. The invitee opens the link and sets a password to activate it. |
-| **AuditLog** | Immutable record of every verification-relevant event **and user-lifecycle change** (invite, account creation, role change, (de)activation, password change/reset) with user, timestamp, IP, and before/after diff. Logins and password values are never recorded. Viewable in the Audit Trail page. |
+| **AuditLog** | Immutable record of every verification-relevant event **and user-lifecycle change** (invite, account creation, role change, (de)activation, password change/reset) with user, timestamp, IP, and before/after diff. Logins and password values are never recorded. Rows store raw IDs; `GET /api/audit` resolves them to names on read (see `lib/auditContext.js`) so the Audit Trail page can name records and link to them. An import additionally records `importedIntoVersionId` - the version it targeted - and, when it wrote onto an existing definition, that definition as its `before` snapshot. |
 
 ## Application Structure
 
@@ -137,6 +137,9 @@ lib/
   session-store.js      SQLite-backed express-session store (logins survive restarts)
   auth.js               Session auth, bcrypt password hashing, role helpers, role migration
   audit.js              Audit-trail writer (verification-relevant events + user-lifecycle changes; never logins or passwords)
+  auditContext.js       Audit-trail reader: resolves an entry's actor, subject and
+                        surrounding project/version/verification/setup to names +
+                        link IDs, and labels every ID in its payload (read-only)
   signature.js          HMAC-SHA256 electronic signatures (sign / verify, content-binding scheme v2)
   approvals.js          Version sign-off auto-request/withdraw at 100% unit coverage
   rollup.js             Status rollups: setup rollup, draft overrides, unit stats/coverage
@@ -286,7 +289,7 @@ All routes are under `/api` and require a session cookie (log in first), except
 | Export | **(A)** `GET /export/report/:vid` - download the PDF report (results + approvals; audited only on success) · `GET /export/tests` (verification library JSON) |
 | Backup | `POST /backup` (ADMIN, optional `{ label }`) · `GET /backups` · `GET /backups/:name/download` (all ADMIN) |
 | Users | `GET /users` (any authenticated user - feeds assignee pickers) · admin-only: `PUT /users/:id` (name/role) · `POST /users/:id/deactivate` · `POST /users/:id/reactivate` · `POST /users/:id/reset-password` · `POST /users/invite` · `GET /users/invites` · `DELETE /users/invites/:id` |
-| Misc | `GET /audit` (filters: `entity`, `entityId`, `userId`, `action`; `limit`/`offset` paging) · `GET /audit/:id` · `GET/POST /approvals` · `PUT /approvals/:id` (ADMIN/APPROVER; version sign-off request: `POST {scope:'VERSION',versionId}`) · `GET /dashboard/:vid` |
+| Misc | `GET /audit` (filters: `entity`, `entityId`, `userId`, `action`; `limit`/`offset` paging) · `GET /audit/:id` - both return each entry with `userName` and a `context` object: `actor`, `subject`, the surrounding `project`/`version`/`test`/`setup`/`execution`/`account` (each with the IDs needed to open it), a verification's current `versionLinks`, and `idLabels` mapping every ID in the payload to a name · `GET/POST /approvals` · `PUT /approvals/:id` (ADMIN/APPROVER; version sign-off request: `POST {scope:'VERSION',versionId}`) · `GET /dashboard/:vid` |
 | Google Drive | `GET /google/status` · `GET /google/connect` (start OAuth) · `GET /google/callback` (OAuth redirect) · `POST /google/disconnect` · `GET /google/folders` (list) · `POST /google/folders` (create subfolder) · `GET /google/folder-info` (resolve URL/ID) · `POST /google/sync` (import) · **(B)** `POST /google/upload-report` (PDF report → Drive) · **(C)** `POST /google/export-version` (templates + trackers → Drive). B and C **replace** the destination folder: its contents are moved to "MagentiQA trashcan" in the Drive root first |
 | CI | `POST /executions/ci` (API-key auth, fail-closed - see below) |
 
