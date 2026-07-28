@@ -74,12 +74,17 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ── Styled confirm dialog (promise-based, replaces window.confirm) ───────────
+//   opts.note   extra line highlighted below the message (for a side effect the
+//               user must not miss, e.g. "the destination is emptied first")
+//   opts.danger red confirm button (default); pass false for a neutral action
 function confirmDialog(title, message, opts = {}) {
   return new Promise(resolve => {
     // Clear the handle BEFORE closeModal so the dismiss hook doesn't double-fire.
     window._confirmResolve = (v) => { window._confirmResolve = null; closeModal(); resolve(v); };
     openModal(title, `
       <p style="font-size:13px;line-height:1.6;color:var(--text-secondary)">${esc(message)}</p>
+      ${opts.note ? `<p style="font-size:13px;line-height:1.6;margin-top:10px;padding:8px 10px;
+        border-radius:6px;background:var(--warn-dim);color:var(--warn)">${esc(opts.note)}</p>` : ''}
       <div class="modal-footer">
         <button class="btn-secondary" onclick="window._confirmResolve(false)">${esc(opts.cancelLabel || 'Cancel')}</button>
         <button class="${opts.danger === false ? 'btn-primary' : 'btn-danger'}" onclick="window._confirmResolve(true)">${esc(opts.confirmLabel || 'Confirm')}</button>

@@ -130,7 +130,7 @@ lib/
                         setups (preserves per-setup execution-time averages);
                         also defines the standard version setup template
   backup.js             Full snapshot (consistent DB + storage + all code) → backups/*.zip
-  google.js             Drive/Docs client (OAuth, list, download, folder/file upsert)
+  google.js             Drive/Docs client (OAuth, list, download, upload, clear-to-trashcan)
   verification-doc.js          Clean .docx template generator (inverse of parsers/docx.js)
   verification-tracker-xlsx.js Clean .xlsx tracker generator (inverse of parsers/xlsx.js)
   templates/
@@ -258,7 +258,7 @@ All routes are under `/api` and require a session cookie (log in first), except
 | Backup | `POST /backup` (ADMIN, optional `{ label }`) · `GET /backups` · `GET /backups/:name/download` (all ADMIN) |
 | Users | `GET /users` (any authenticated user - feeds assignee pickers) · admin-only: `PUT /users/:id` (name/role) · `POST /users/:id/deactivate` · `POST /users/:id/reactivate` · `POST /users/:id/reset-password` · `POST /users/invite` · `GET /users/invites` · `DELETE /users/invites/:id` |
 | Misc | `GET /audit` (filters: `entity`, `entityId`, `userId`, `action`; `limit`/`offset` paging) · `GET /audit/:id` · `GET/POST /approvals` · `PUT /approvals/:id` (ADMIN/APPROVER; version sign-off request: `POST {scope:'VERSION',versionId}`) · `GET /dashboard/:vid` |
-| Google Drive | `GET /google/status` · `GET /google/connect` (start OAuth) · `GET /google/callback` (OAuth redirect) · `POST /google/disconnect` · `GET /google/folders` (list) · `POST /google/folders` (create subfolder) · `GET /google/folder-info` (resolve URL/ID) · `POST /google/sync` (import) · **(B)** `POST /google/upload-report` (PDF report → Drive) · **(C)** `POST /google/export-version` (templates + trackers → Drive) |
+| Google Drive | `GET /google/status` · `GET /google/connect` (start OAuth) · `GET /google/callback` (OAuth redirect) · `POST /google/disconnect` · `GET /google/folders` (list) · `POST /google/folders` (create subfolder) · `GET /google/folder-info` (resolve URL/ID) · `POST /google/sync` (import) · **(B)** `POST /google/upload-report` (PDF report → Drive) · **(C)** `POST /google/export-version` (templates + trackers → Drive). B and C **replace** the destination folder: its contents are moved to "MagentiQA trashcan" in the Drive root first |
 | CI | `POST /executions/ci` (API-key auth, fail-closed - see below) |
 
 ### Auto-reset on definition edit
@@ -371,14 +371,22 @@ Sync:   Drive API lists the folder recursively → native Google Docs are read a
         and `Tester Name` columns from THIS version's outcomes (each setup's
         latest execution in the exported version, falling back to the imported
         baseline; blank for setups not yet run); the .docx's
-        Result/Comment/Signature fields are left blank. Files are upserted (an
-        existing same-name file in
-        the same subfolder is updated in place), so re-exporting an unchanged
-        version reproduces the original folder. The picker defaults to
+        Result/Comment/Signature fields are left blank. The picker defaults to
         GOOGLE_IMPORT_FOLDER. All exported file and folder names are lowercased;
         the file stem follows the import filename when known (recorded as
         `sourceFile`), else the title. Generated trackers place the column headers
         on row 8 (setup rows from row 9), matching the source layout.
+
+Destination is REPLACED (both B and C): before writing, every child of the
+        chosen folder is MOVED - files and whole subtrees alike - into
+        "MagentiQA trashcan" in the Drive root, under a subfolder named
+        "<destination> <YYYY-MM-DD HH-MM-SS>". So a destination always mirrors the
+        last export (no stale templates, no duplicate reports) while remaining
+        recoverable; nothing is deleted and nothing prunes the trashcan. A failed
+        move aborts the export before any file is written. Exporting into My Drive
+        itself is refused (it would sweep the whole Drive into the trashcan). The
+        item count and trashcan path are returned to the UI and recorded on the
+        EXPORT audit entry (`cleared`, `trashcanPath`).
 
 (The PDF report itself can also be downloaded directly - export (A),
 `GET /export/report/:vid` - without involving Drive.)

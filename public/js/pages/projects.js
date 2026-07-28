@@ -274,6 +274,16 @@ async function deleteVersion(projectId, versionId, name) {
 //   (C) exportTemplatesToDrive   - push the verifications as blank .docx/.xlsx
 //                                  TEMPLATES (no results) to a Drive folder
 // (A) and (B) are the executed report; (C) is the un-executed template set.
+//
+// (B) and (C) both REPLACE their destination folder: the server empties it before
+// writing, moving whatever was there into "MagentiQA trashcan" in the Drive root.
+// Both confirm dialogs must say so - hence the shared note below.
+
+function clearsFolderNote(pathNames) {
+  return `Anything already in “${pathNames}” is moved out first - the export replaces the `
+       + 'folder\'s contents. Nothing is deleted: it goes to “MagentiQA trashcan” in your '
+       + 'Drive root, in a folder stamped with the export time, and can be moved back.';
+}
 
 // (A) Download the PDF report (every verification with its pass/fail + approvals).
 function downloadReportPdf(versionId) {
@@ -293,11 +303,17 @@ async function exportReportPdfToDrive(versionId, btn) {
       title: 'Export PDF report to Google Drive',
       startFolder: st.exportFolder,
       onSelect: async ({ id, pathNames }) => {
+        const ok = await confirmDialog('Export PDF report to Drive?',
+          `Uploads this version's PDF report - results and approvals - to “${pathNames}”.`,
+          { confirmLabel: 'Export', note: clearsFolderNote(pathNames) });
+        if (!ok) return;
         const original = btn ? btn.innerHTML : '';
         if (btn) { btn.disabled = true; btn.innerHTML = 'Exporting…'; }
         try {
           const result = await API.google.uploadReport(versionId, id);
-          toast(`PDF report exported to ${pathNames}: ${result.file.name}`, 'success');
+          toast(`PDF report exported to ${pathNames}: ${result.file.name}`
+            + (result.cleared ? ` (${result.cleared} old item(s) moved to “${result.trashcanPath}”)` : ''),
+            'success');
           if (result.file.webViewLink) window.open(result.file.webViewLink, '_blank');
         } catch (err) {
           toast(err.message, 'error');
@@ -326,14 +342,15 @@ async function exportTemplatesToDrive(versionId, btn) {
       startFolder: st.importFolder,
       onSelect: async ({ id, pathNames }) => {
         const ok = await confirmDialog('Export verification templates to Drive?',
-          `This writes each verification in this version as a blank .docx template - no pass/fail results (its tags become subfolders; setup-tracked verifications also get their .xlsx tracker) into “${pathNames}”. Existing files with the same name are updated in place. Continue?`,
-          { confirmLabel: 'Export', danger: false });
+          `Writes every verification in this version to “${pathNames}” as a blank .docx template - no results. Tags become subfolders; setup-tracked verifications also get their .xlsx tracker.`,
+          { confirmLabel: 'Export', note: clearsFolderNote(pathNames) });
         if (!ok) return;
         const original = btn ? btn.innerHTML : '';
         if (btn) { btn.disabled = true; btn.innerHTML = 'Exporting…'; }
         try {
           const r = await API.google.exportVersion(versionId, id);
-          let msg = `Templates exported to ${pathNames}: ${r.created} created, ${r.updated} updated`;
+          let msg = `Templates exported to ${pathNames}: ${r.created} written`;
+          if (r.cleared) msg += `, ${r.cleared} old item(s) moved to “${r.trashcanPath}”`;
           if (r.errors?.length) msg += `, ${r.errors.length} failed`;
           toast(msg, r.errors?.length ? 'info' : 'success');
         } catch (err) {

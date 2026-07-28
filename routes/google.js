@@ -10,6 +10,10 @@
  * GET  /api/google/folder-info    - resolve folder URL/ID → { id, name }
  * POST /api/google/sync           - list Docs in a folder, parse each via Docs API
  * POST /api/google/upload-report  - generate version PDF and upload it to Drive
+ * POST /api/google/export-version - write the version's blank templates to Drive
+ *
+ * The two exports REPLACE their destination folder: whatever is in it is moved to
+ * "MagentiQA trashcan" in the Drive root before the new content is written.
  */
 
 const express = require('express');
@@ -35,6 +39,24 @@ function loadSetupsLite(testId) {
 }
 /** Drive filenames can't contain slashes; collapse them so titles stay intact. */
 function safeFileName(name) { return String(name || 'verification').replace(/[\\/]+/g, '-').trim(); }
+
+/** Name of the trashcan subfolder a clear moves the old content into. */
+function clearStamp() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ` +
+         `${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
+}
+
+/**
+ * Empty an export destination before writing to it (see lib/google.clearFolder).
+ * Both Drive exports REPLACE their destination: whatever is in the folder is
+ * moved to "MagentiQA trashcan" in the Drive root first.
+ */
+async function clearDestination(folderId) {
+  const info = await google.getFolderInfo(folderId).catch(() => null);
+  return google.clearFolder(folderId, info?.name, clearStamp());
+}
 
 const IMPORT_DIR = path.join(__dirname, '..', 'storage', 'imports');
 const { generateVersionReport } = require('../lib/pdf');
@@ -243,7 +265,9 @@ router.post('/sync', requireAuth, async (req, res) => {
 // Generates the same executed PDF report as the (A) download and uploads it to
 // the chosen Drive folder (default GOOGLE_EXPORT_FOLDER). This is the report,
 // WITH results - distinct from (C) export-version below, which writes blank
-// templates.
+// templates. The destination is emptied first (its contents are moved to
+// "MagentiQA trashcan" in the Drive root), so the folder ends up holding this
+// report and nothing else.
 
 router.post('/upload-report', requireAuth, async (req, res) => {
   try {
@@ -261,11 +285,14 @@ router.post('/upload-report', requireAuth, async (req, res) => {
       return res.status(500).json({ error: `Could not generate the PDF - ${report.fallbackReason || 'unknown render error'}` });
     }
 
+    const cleared = await clearDestination(folderId);
+
     const uploaded = await google.uploadPdf(folderId, report.path, report.filename);
     audit(req.user.id, 'EXPORT', 'versions', versionId, null,
-      { driveFileId: uploaded.id, driveLink: uploaded.webViewLink }, req);
+      { driveFileId: uploaded.id, driveLink: uploaded.webViewLink,
+        cleared: cleared.moved, trashcanPath: cleared.trashcanPath }, req);
 
-    res.json({ ok: true, file: uploaded });
+    res.json({ ok: true, file: uploaded, cleared: cleared.moved, trashcanPath: cleared.trashcanPath });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -277,9 +304,10 @@ router.post('/upload-report', requireAuth, async (req, res) => {
 // its `tags` becoming the nested subfolders (the exact inverse of import's
 // folder→tags rule). Setup-tracked verifications also get their paired "<base>
 // test tracker.xlsx", whose Status/Tester columns carry THIS version's outcomes
-// (latest execution per setup, falling back to the imported baseline). Files are
-// upserted: an existing same-name file in the same subfolder is updated in place
-// - so re-exporting an unchanged version reproduces the original folder.
+// (latest execution per setup, falling back to the imported baseline). The
+// destination is REPLACED, not merged into: everything already in it is moved to
+// "MagentiQA trashcan" in the Drive root first, so the folder ends up mirroring
+// this version exactly - stale templates from removed verifications don't linger.
 router.post('/export-version', requireAuth, async (req, res) => {
   try {
     const { versionId, folder } = req.body;
@@ -295,7 +323,11 @@ router.post('/export-version', requireAuth, async (req, res) => {
     folderId = await google.resolveFolderId(folderId);
 
     const vTests = db.versionTests.findAll({ versionId });
-    const summary = { created: 0, updated: 0, folders: 0, items: [], errors: [] };
+    const cleared = await clearDestination(folderId);
+    const summary = {
+      created: 0, folders: 0, items: [], errors: [],
+      cleared: cleared.moved, trashcanPath: cleared.trashcanPath,
+    };
 
     // Guarantee unique filenames within a folder. Drive matches names
     // case-insensitively, so two verifications whose titles differ only by case
@@ -334,11 +366,11 @@ router.post('/export-version', requireAuth, async (req, res) => {
       return id;
     }
 
-    async function upsert(parentId, buffer, name, mime) {
-      const existing = await google.findFileInFolderByName(parentId, name);
-      await google.uploadFile(parentId, buffer, name, mime, { existingFileId: existing?.id });
-      summary[existing ? 'updated' : 'created']++;
-      return !!existing;
+    // The destination was emptied above, so every file is a fresh create; name
+    // collisions can only come from this run and uniqueName() already handles them.
+    async function write(parentId, buffer, name, mime) {
+      await google.uploadFile(parentId, buffer, name, mime);
+      summary.created++;
     }
 
     for (const vt of vTests) {
@@ -368,8 +400,8 @@ router.post('/export-version', requireAuth, async (req, res) => {
             { title: t.title, configuration: t.configuration, files: t.files, description: t.description, preconditions: t.preconditions },
             steps
           );
-          const wasUpdate = await upsert(parentId, docBuf, docName, google.DOCX_MIME);
-          summary.items.push({ name: docName, path: pathLabel, action: wasUpdate ? 'updated' : 'created' });
+          await write(parentId, docBuf, docName, google.DOCX_MIME);
+          summary.items.push({ name: docName, path: pathLabel, action: 'created' });
         }
 
         if (tracked) {
@@ -397,8 +429,8 @@ router.post('/export-version', requireAuth, async (req, res) => {
             name: 'Verification Tracker', columns, setups,
             statusColumn: meta.statusColumn, testerColumn: meta.testerColumn,
           });
-          const wasUpdate = await upsert(parentId, xbuf, trackerName, google.XLSX_MIME);
-          summary.items.push({ name: trackerName, path: pathLabel, action: wasUpdate ? 'updated' : 'created' });
+          await write(parentId, xbuf, trackerName, google.XLSX_MIME);
+          summary.items.push({ name: trackerName, path: pathLabel, action: 'created' });
         }
       } catch (err) {
         summary.errors.push({ test: t.title, error: err.message });
@@ -410,7 +442,8 @@ router.post('/export-version', requireAuth, async (req, res) => {
     freshStore.folderId = folderId;
     google.saveStore(freshStore);
     audit(req.user.id, 'EXPORT', 'versions', versionId, null,
-      { folderId, created: summary.created, updated: summary.updated, folders: summary.folders }, req);
+      { folderId, created: summary.created, folders: summary.folders,
+        cleared: summary.cleared, trashcanPath: summary.trashcanPath }, req);
 
     res.json({ ok: true, folderId, ...summary });
   } catch (err) {

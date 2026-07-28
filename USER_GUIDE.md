@@ -448,10 +448,31 @@ and setup-tracked verifications also get their `… test tracker.xlsx`. The `.do
 steps and fields are filled in while its Results, Comments and signature fields are
 left blank. The tracker keeps your columns in their original order and **fills the
 Status and Tester Name columns from how each setup was run** - the pass/fail you
-recorded and the name that signed it (blank for setups not yet run). You choose the
-destination (it defaults to your import folder); existing files with the same name
-are **updated in place**, so re-exporting an unchanged version leaves the folder
-identical, while edits and new verifications show up at export time.
+recorded and the name that signed it (blank for setups not yet run). The picker
+defaults to your import folder.
+
+**Both exports replace the destination folder.** Whichever of the two you run, the
+folder you pick ends up holding **only** what that export just wrote: everything
+already in it is moved out first, so the folder always mirrors your latest export -
+stale templates for verifications you have since removed don't linger, and you
+never end up with two copies of a report.
+
+Nothing is deleted. The previous contents are moved to a **`MagentiQA trashcan`**
+folder at the top of your Drive ("My Drive"), inside a subfolder named after the
+destination and the time of the export - for example
+`MagentiQA trashcan / release-1.4 templates 2026-07-28 14-55-23`. Folders are moved
+whole, with everything inside them, so you can drag a mistaken export straight back.
+Nothing ever clears that trashcan for you: review it now and then and delete what
+you no longer need.
+
+Both buttons therefore ask you to confirm, and the confirmation names the folder
+being replaced. Two things worth knowing:
+
+- **You can't export directly into "My Drive" itself** - that would sweep your
+  whole Drive into the trashcan, so MagentiQA refuses and asks you to pick or
+  create a subfolder.
+- **Pick a folder that belongs to the export.** A folder you also keep other work
+  in will lose that work to the trashcan on the next export.
 
 > Connecting Drive requires server-side OAuth credentials in `.env`. If the Drive
 > tab says it's not configured, ask your administrator - setup steps are in the
@@ -601,8 +622,11 @@ page and on each version card in a project:
   folder you choose (the picker opens at the configured export folder by default).
 - **(C) Export templates to Drive** - every verification written back to Drive as a
   blank **template** (`.docx`, plus the `.xlsx` tracker for setup-tracked ones)
-  with **no** results - for reuse as the canonical source set. See
-  [Google Drive sync](#9-google-drive-sync-optional) for details.
+  with **no** results - for reuse as the canonical source set.
+
+Both Drive exports **replace** the folder you pick, moving its previous contents to
+a `MagentiQA trashcan` folder in your Drive - see
+[Google Drive sync](#9-google-drive-sync-optional) for details.
 
 The PDF's summary statistics read **Total → Not Started → In Progress → Blocked →
 Failed → Partially Passed → Passed**; **Not Started**, **In Progress** and
