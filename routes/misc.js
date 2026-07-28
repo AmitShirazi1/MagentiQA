@@ -45,7 +45,8 @@ router.post('/import/preview', requireAuth, upload.single('file'), async (req, r
   try {
     if (ext === '.xlsx') {
       // A setup tracker on its own. Build a setup-tracked verification preview;
-      // on save it upserts onto the verification with a matching title/base name.
+      // on save it attaches to the same-named verification in the target version
+      // (see findImportTarget), or becomes a verification of its own.
       const tracker = await parseXlsxTracker(filePath);
       const title = trackerBaseName(req.file.originalname) || tracker.name || 'Setup Tracker';
       const parsed = trackerToParsed(title, tracker);
@@ -72,7 +73,8 @@ router.post('/import/preview', requireAuth, upload.single('file'), async (req, r
 });
 
 // Turn a parsed xlsx tracker into a setup-tracked "parsed test" shape (title is
-// derived from the tracker's base name so it upserts onto the matching docx).
+// derived from the tracker's base name so it can find the matching docx-derived
+// verification in the target version).
 function trackerToParsed(title, tracker) {
   return {
     title: titleCase(title),
@@ -173,28 +175,61 @@ router.post('/import/folder', requireAuth, upload.array('files', 500), async (re
   res.json({ ok: true, results });
 });
 
-/**
- * Persist one parsed item (docx/md verification, optionally carrying a `tracker`,
- * or an xlsx-only setup tracker) to the DB. Upserts by title (preserving testId);
- * a paired/standalone tracker promotes the test to SETUP_TRACKED and writes its
- * setups (replace-on-save). Returns { test, wasUpdated }.
- */
-/**
- * Upsert target: exact title match first (indexed), then case-insensitive - a
- * standalone tracker's title is title-cased from its filename, which must still
- * find the docx-derived verification "All resolutions".
- */
-function findTestByTitle(title) {
-  const exact = db.tests.findOne({ title });
-  if (exact) return exact;
-  const lower = (title || '').toLowerCase();
-  return db.tests.findAll().find(t => (t.title || '').toLowerCase() === lower) || null;
+/** Order- and case-insensitive key for a tag set, so ["A","b"] == ["b "," a"]. */
+function tagKey(tags) {
+  return JSON.stringify([...new Set((tags || []).map(t => String(t).trim().toLowerCase()).filter(Boolean))].sort());
 }
 
+/**
+ * The verification an import should write onto, or null to create a new one.
+ *
+ * A verification belongs to one project and is identified by its Test ID, so an
+ * import may only ever land on a verification **already linked to the version
+ * being imported into** - matched by title, and by tag set when the incoming item
+ * carries tags. That scoping is what keeps the one-project rule intact: importing
+ * "All Resolutions" into EU/1.20.0 can no longer latch onto the US verification of
+ * the same name, it gets its own definition with a fresh Test ID.
+ *
+ * Consequences worth knowing:
+ *   - Re-importing a file into the same version still updates in place (steps and
+ *     text refresh, Test ID and history preserved).
+ *   - With no target version there is nothing to match against, so every import
+ *     creates a new verification - including a standalone .xlsx tracker, which
+ *     needs a target version to find the verification it belongs to.
+ *   - Two same-titled candidates that tags can't separate are left alone: the
+ *     import creates a new verification rather than guess which to overwrite.
+ */
+function findImportTarget(parsed, versionId) {
+  if (!versionId) return null;
+  const wanted = (parsed.title || '').trim().toLowerCase();
+  if (!wanted) return null;
+
+  const candidates = db.versionTests.findAll({ versionId })
+    .map(vt => db.tests.findById(vt.testDefId))
+    .filter(t => t && (t.title || '').trim().toLowerCase() === wanted);
+  if (candidates.length <= 1) return candidates[0] || null;
+
+  const key = (parsed.tags || []).length ? tagKey(parsed.tags) : null;
+  if (key === null) return null;                       // ambiguous, and no tags to decide
+  const matches = candidates.filter(t => tagKey(safeParseJson(t.tags)) === key);
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function safeParseJson(json) {
+  try { return JSON.parse(json || '[]'); } catch { return []; }
+}
+
+/**
+ * Persist one parsed item (docx/md verification, optionally carrying a `tracker`,
+ * or an xlsx-only setup tracker) to the DB. Writes onto the verification returned
+ * by findImportTarget (preserving its testId) or creates a new one; a
+ * paired/standalone tracker promotes the test to SETUP_TRACKED and writes its
+ * setups (replace-on-save). Returns { test, wasUpdated }.
+ */
 function persistParsedTest(parsed, versionId, req) {
   const tracker = parsed.tracker || null;       // { columns, idColumn, statusColumn, testerColumn, setups }
   const isTracked = !!tracker || parsed.type === 'SETUP_TRACKED';
-  const existing = findTestByTitle(parsed.title);
+  const existing = findImportTarget(parsed, versionId);
 
   // Never let a tracker that parsed to nothing (unrecognised header row, wrong
   // sheet) silently destroy a verification's existing setups on re-import.

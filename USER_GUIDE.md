@@ -339,10 +339,18 @@ collapse into a **+N** pill; hover it to see the remaining version names. A dash
 both columns means the definition is in the library but isn't linked anywhere yet.
 
 A verification belongs to **one project** - it can be linked to as many of that
-project's versions as you like, but not to a version of a second project. The
-project is decided by the first version you link it to, and the pickers only offer
-that project from then on; to move a verification elsewhere, unlink it from its
-current project's versions first.
+project's versions as you like, but never to a version of a second project. The
+project is decided by the first version you link it to, and from then on the
+pickers only offer that project. You cannot re-point a linked verification at
+another project; instead:
+
+- **To use the same content in another project**, hit **Duplicate**. The copy is a
+  separate verification with its own Test ID and **no links at all**, so you're
+  free to link it to any project's version - and the original keeps its history
+  where it is.
+- **To genuinely move one**, unlink it from every version it's in (**Remove from
+  version**). With no links left it becomes an *unlinked* verification again, and
+  can be linked wherever you want. Note that unlinking discards that link's runs.
 
 Next to the search box and the **All paths** filter, the **All projects** dropdown
 narrows the list to one project (*All versions*) or to a single version - so you
@@ -353,11 +361,11 @@ verification.
 The **New Verification** (and **Duplicate**) form ends with an optional **Link to
 version** section: pick a **Project** and then one of its **Versions** - the same
 cascading choice as on the dashboard - to add the verification to that version the
-moment it's created. Leave it on *"Don't link to a version"* to just save it to
-the library and link it later. The **Edit** form carries the same picker, so you
-can drop an existing verification into another version while you're editing it (it
-stays in any versions it's already linked to, and picking one it already belongs
-to changes nothing).
+moment it's created, which is also what decides its project. Leave it on *"Don't
+link to a version"* to just save it to the library and link it later. The **Edit**
+form carries the same picker for adding the verification to a *further* version of
+the project it already belongs to (it stays in the versions it's already in, and
+picking one it already belongs to changes nothing).
 
 Because the Test ID is the identity, two verifications may share a title, a set of
 tags, or both - creating one needs nothing but a title. **Duplicate** therefore
@@ -443,15 +451,23 @@ preview would be discarded).
   Description / Pre conditions rows) and a steps table.
 - **`.xlsx`** - a **setup tracker** spreadsheet (see below).
 
-**Re-importing is safe:** a file whose title matches an existing verification
-**updates** that definition (keeping its `VT-xxxx` ID) instead of creating a
-duplicate.
+**What gets updated vs. created:** pick the target version at the top of the tab -
+that choice decides everything. An import **updates** an existing verification only
+if that verification is *already in the version you're importing into* and its
+title matches (plus its tags, if the file carries any). So re-importing an edited
+file into the same version refreshes it in place and keeps its Test ID and
+history. Everything else arrives as a **new verification with a new Test ID** -
+importing into a different project never touches a same-named verification
+belonging to another project, and importing without picking a version always
+creates.
 
 **Setup trackers (`.xlsx`):** a tracker is linked to its verification by file name
 in the same folder - `hardware setup.docx` ↔ `hardware setup test tracker.xlsx`.
 On a folder/Drive import the two are paired automatically and the verification
-becomes setup-tracked. A tracker imported on its own attaches to (or creates) the
-verification of the same base name (the match is case-insensitive). Summary rows
+becomes setup-tracked. A tracker imported **on its own** attaches to the
+verification of the same base name **in the version you're importing into**
+(case-insensitive), so remember to pick that version - otherwise the tracker comes
+in as a new setup-tracked verification of its own. Summary rows
 are ignored; parsing starts at the table header (found by its `Test ID` column)
 and **every column is captured**; date cells import as readable dates. A tracker
 whose header can't be recognised **fails with a clear error instead of
@@ -486,6 +502,14 @@ left blank. The tracker keeps your columns in their original order and **fills t
 Status and Tester Name columns from how each setup was run** - the pass/fail you
 recorded and the name that signed it (blank for setups not yet run). The picker
 defaults to your import folder.
+
+Everything exported reflects the verification **as it stands now** - including its
+**name**. Files are named after the verification itself (`<name>.docx` and
+`<name> test tracker.xlsx`, lowercased), not after whatever file it was originally
+imported from: rename a verification in MagentiQA and the next export writes it
+under the new name. If two verifications in the same version share both a name and
+a tag, the second one's Test ID is added to keep them apart (`boxes overlay
+(vt-0038).docx`).
 
 **Both exports replace the destination folder.** Whichever of the two you run, the
 folder you pick ends up holding **only** what that export just wrote: everything

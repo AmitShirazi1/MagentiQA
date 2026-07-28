@@ -40,6 +40,17 @@ function loadSetupsLite(testId) {
 /** Drive filenames can't contain slashes; collapse them so titles stay intact. */
 function safeFileName(name) { return String(name || 'verification').replace(/[\\/]+/g, '-').trim(); }
 
+/**
+ * Does this verification have anything the .docx template would actually render?
+ * Exactly the fields buildVerificationDocx() writes (steps + the four text
+ * fields) - if all are empty the document would carry nothing but the title, so a
+ * setup-tracked verification in that state exports as its tracker alone.
+ */
+function hasDocContent(t, steps) {
+  return steps.length > 0 ||
+    [t.configuration, t.files, t.description, t.preconditions].some(v => String(v || '').trim());
+}
+
 /** Name of the trashcan subfolder a clear moves the old content into. */
 function clearStamp() {
   const d = new Date();
@@ -304,7 +315,10 @@ router.post('/upload-report', requireAuth, async (req, res) => {
 // its `tags` becoming the nested subfolders (the exact inverse of import's
 // folder→tags rule). Setup-tracked verifications also get their paired "<base>
 // test tracker.xlsx", whose Status/Tester columns carry THIS version's outcomes
-// (latest execution per setup, falling back to the imported baseline). The
+// (latest execution per setup, falling back to the imported baseline). Both the
+// content and the filenames come from the verification's CURRENT state - the name
+// it was imported under (`sourceFile`) is kept as provenance but never exported
+// under, so renaming a verification renames its exported files too. The
 // destination is REPLACED, not merged into: everything already in it is moved to
 // "MagentiQA trashcan" in the Drive root first, so the folder ends up mirroring
 // this version exactly - stale templates from removed verifications don't linger.
@@ -329,12 +343,11 @@ router.post('/export-version', requireAuth, async (req, res) => {
       cleared: cleared.moved, trashcanPath: cleared.trashcanPath,
     };
 
-    // Guarantee unique filenames within a folder. Drive matches names
-    // case-insensitively, so two verifications whose titles differ only by case
-    // (e.g. "all resolutions" vs "All Resolutions") would otherwise clobber each
-    // other. When the original filename is known (sourceFile) names are already
-    // distinct; only derived-from-title names can collide, and we disambiguate
-    // those with the stable testId.
+    // Guarantee unique filenames within a folder. Every name comes from the
+    // verification's title, and Drive matches names case-insensitively, so two
+    // same-titled verifications sharing a tag path (or titles differing only by
+    // case - "all resolutions" vs "All Resolutions") would otherwise clobber each
+    // other. The second one onwards is disambiguated with the stable testId.
     const usedByFolder = new Map(); // parentId -> Set(lowercased names)
     function uniqueName(parentId, name, testId) {
       let set = usedByFolder.get(parentId);
@@ -380,13 +393,14 @@ router.post('/export-version', requireAuth, async (req, res) => {
       const tags    = safeParse(t.tags, []).map(String).map(s => s.trim().toLowerCase()).filter(Boolean);
       const steps   = db.steps.query({ filter: { testId: t.id }, sortBy: 'order', sortDir: 'asc' });
       const tracked = (t.type || 'STANDARD') === 'SETUP_TRACKED';
-      const src     = t.sourceFile || '';
       const testId  = (t.testId || '').toLowerCase();
-      // Reproduce the source filename when known; otherwise derive from the title.
-      const xlsxOnly = tracked && /\.xlsx$/i.test(src) && steps.length === 0;
-      const docNameRaw = (/\.docx$/i.test(src) ? src
-        : /\.md$/i.test(src) ? src.replace(/\.md$/i, '.docx')
-        : `${safeFileName(t.title)}.docx`).toLowerCase();
+      // Names are derived from the CURRENT title, never from the filename the
+      // verification was imported under - rename it here and its exported files
+      // are renamed with it.
+      const docNameRaw = `${safeFileName(t.title)}.docx`.toLowerCase();
+      // Nothing for a document to carry → export the tracker on its own (the
+      // shape a tracker-only import has, until steps or text are added).
+      const xlsxOnly = tracked && !hasDocContent(t, steps);
 
       try {
         const parentId = tags.length ? await resolveTagPath(tags) : folderId;
@@ -422,8 +436,9 @@ router.post('/export-version', requireAuth, async (req, res) => {
               ? { ...s, status: ex.result, testerName: db.users.findById(ex.executorId)?.name || '' }
               : s;
           });
-          // An xlsx-only tracker keeps its original filename; otherwise pair with the docx base.
-          const trackerRaw = ((xlsxOnly && /\.xlsx$/i.test(src)) ? src : `${docBase} test tracker.xlsx`).toLowerCase();
+          // Always "<docx base> test tracker.xlsx" - the naming convention the
+          // importer pairs by (for a tracker-only export, that base is the title).
+          const trackerRaw = `${docBase} test tracker.xlsx`.toLowerCase();
           const trackerName = uniqueName(parentId, trackerRaw, testId);
           const xbuf = await buildTrackerXlsx({
             name: 'Verification Tracker', columns, setups,

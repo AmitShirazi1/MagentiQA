@@ -343,10 +343,21 @@ Authorization: Bearer <MAGENTIQA_CI_API_KEY>     (or header: x-api-key: <key>)
 - `.docx` format: a metadata table (`Test: <title>`, Configuration / Files /
   Description / Pre conditions rows) plus a steps table
   (`# | Test | Expected Results | …`).
-- Re-importing a file with the same title **updates** the existing definition
-  (keeping its `VT-xxxx` ID) instead of duplicating it. The title match is
-  case-insensitive, and fields the new file doesn't carry (including tags)
-  keep their existing values.
+- An import writes onto an existing definition **only when that definition is
+  already linked to the version being imported into** - matched by title
+  (case-insensitive) and, when the imported file carries tags, by tag set.
+  Anything else becomes a **new definition with a fresh `VT-xxxx` ID**; nothing is
+  ever merged by name alone. Consequences:
+  - Re-importing a file into the same version still **updates in place**, keeping
+    the Test ID and its history; fields the new file doesn't carry (including
+    tags) keep their existing values.
+  - Importing into a *different* project's version can no longer latch onto a
+    same-titled definition - which is what would otherwise link one verification
+    to two projects (see TestDefinition in the data model).
+  - With **no target version** every import creates a new definition, since there
+    is nothing to match against.
+  - Two same-titled candidates in the target version that tags can't separate are
+    left alone: the import creates a new definition rather than guess.
 
 ### Setup trackers (`.xlsx`)
 
@@ -354,9 +365,12 @@ Some verifications are accompanied by a **setup tracker** spreadsheet that lists
 every setup/condition the test must be performed under. The link is by file name
 in the same folder: `hardware setup.docx` ↔ `hardware setup test tracker.xlsx`.
 
-- On a folder/Drive import the tracker is **paired** with its verification, which
-  becomes a **setup-tracked** test owning the tracker's table; a tracker imported
-  on its own attaches to (or creates) the verification of the same base name.
+- On a folder/Drive import the tracker is **paired** with its verification (in
+  memory, before saving), which becomes a **setup-tracked** test owning the
+  tracker's table. A tracker imported **on its own** attaches to the verification
+  of the same base name **in the version being imported into** - so it needs a
+  target version; without one, or with no match there, it creates its own
+  setup-tracked verification.
 - The spreadsheet's summary rows are ignored; parsing starts at the table header
   (located by its `Test ID` column, with a row-8 fallback). A tracker whose
   header can't be located **fails the import with a clear error** - it can never
@@ -401,10 +415,18 @@ Sync:   Drive API lists the folder recursively → native Google Docs are read a
         latest execution in the exported version, falling back to the imported
         baseline; blank for setups not yet run); the .docx's
         Result/Comment/Signature fields are left blank. The picker defaults to
-        GOOGLE_IMPORT_FOLDER. All exported file and folder names are lowercased;
-        the file stem follows the import filename when known (recorded as
-        `sourceFile`), else the title. Generated trackers place the column headers
-        on row 8 (setup rows from row 9), matching the source layout.
+        GOOGLE_IMPORT_FOLDER. Both the content and the names come from the
+        verification's CURRENT state: files are "<title>.docx" and
+        "<title> test tracker.xlsx" (all exported file and folder names are
+        lowercased, `/` collapsed to `-`), never the name the verification was
+        imported under - `sourceFile` is kept as import provenance but is not
+        exported under, so renaming a verification renames its exported files.
+        Same-titled verifications sharing a tag path get their Test ID appended
+        ("boxes overlay (vt-0038).docx"), and a setup-tracked verification with
+        nothing for a document to carry (no steps, no configuration/files/
+        description/preconditions) exports as its tracker alone. Generated
+        trackers place the column headers on row 8 (setup rows from row 9),
+        matching the source layout.
 
 Destination is REPLACED (both B and C): before writing, every child of the
         chosen folder is MOVED - files and whole subtrees alike - into

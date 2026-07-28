@@ -1015,7 +1015,10 @@ function openNewTestModal(opts = {}) {
 
     <div class="divider"></div>
     <h4 class="h-card" style="margin-bottom:6px">Link to version <span class="label-hint">optional</span></h4>
-    <p class="text-muted text-sm" style="margin-bottom:10px">Add this verification to a version now, or leave it unlinked and add it from a version later.</p>
+    <p class="text-muted text-sm" style="margin-bottom:10px">${src
+      ? `This copy starts out linked to nothing, so you can put it in any project - pick a version now, or leave it unlinked and link it later.`
+      : `Add this verification to a version now, or leave it unlinked and add it from a version later.`}
+      Whichever version you pick decides the project this verification belongs to.</p>
     <div class="form-grid">
       <div class="field-group">
         <label for="nt-link-project">Project</label>
@@ -1600,7 +1603,7 @@ async function openEditTestModal(testId) {
     <div class="divider"></div>
     <h4 class="h-card" style="margin-bottom:6px">Link to version <span class="label-hint">optional</span></h4>
     <p class="text-muted text-sm" style="margin-bottom:10px">${ownerProject
-      ? `Add this verification to another version of <b>${esc(ownerProject.projectName)}</b> - it stays in the versions it's already linked to. A verification belongs to one project, so to move it elsewhere, unlink it from this project's versions first.`
+      ? `Add this verification to another version of <b>${esc(ownerProject.projectName)}</b> - it stays in the versions it's already linked to. A verification belongs to one project: to use it in a different project, <b>Duplicate</b> it and link the copy there.`
       : `Add this verification to a version. Once linked, it belongs to that version's project and can only be linked to versions of that project.`}</p>
     <div class="form-grid">
       <div class="field-group">
