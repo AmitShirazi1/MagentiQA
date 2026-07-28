@@ -863,8 +863,14 @@ tr.row-muted td { opacity: 0.55; }
   border-radius: 5px;
 }
 
-/* Project → version chips: the "Linked To" cell of the verification tables. */
+/* The Project / Versions columns of the verification tables. */
 .link-group + .link-group { margin-top: 6px; }
+.link-project-name {
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.link-project-name + .link-project-name { margin-top: 4px; }
 .link-project {
   font-size: 11px;
   color: var(--text-muted);

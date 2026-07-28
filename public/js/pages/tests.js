@@ -707,7 +707,12 @@ async function renderTests(params = {}) {
   }
 }
 
+// Links of the rows currently on screen (test id → links), so the bulk actions
+// can tell which project the selection belongs to without re-fetching.
+let _testLinkIndex = new Map();
+
 function renderTestTable(tests) {
+  _testLinkIndex = new Map(tests.map(t => [t.id, t.links || []]));
   if (!tests.length) return emptyState('No verifications found', 'Import verification files or create definitions manually.', {
     action: { label: 'New Verification', onclick: 'openNewTestModal()' },
   });
@@ -722,7 +727,8 @@ function renderTestTable(tests) {
             <th style="width:112px">Actions</th>
             <th>Type</th>
             <th>Tags</th>
-            <th style="width:210px">Linked To</th>
+            ${sortableTH('Project')}
+            <th style="width:180px">Versions</th>
             ${sortableTH('Steps')}
           </tr></thead>
           <tbody>
@@ -745,6 +751,7 @@ function renderTestTable(tests) {
                   ? `<span class="tag">Setup-tracked</span> <span class="text-muted text-sm tabular">${(t.setupCoverage?.passed || 0)}/${(t.setupCoverage?.total || 0)}</span>`
                   : '<span class="text-muted text-sm">Standard</span>'}</td>
                 <td>${(t.tags || []).slice(0, 4).map(tag => `<span class="tag">${esc(tag)}</span>`).join(' ')}</td>
+                <td style="white-space:normal">${linkedProjectCell(t.links)}</td>
                 <td style="white-space:normal">${linkedVersionsCell(t.links)}</td>
                 <td class="tabular">${(t.steps || []).length}</td>
               </tr>`).join('')}
@@ -847,12 +854,37 @@ async function bulkDeleteTests() {
 const openBulkAddToVersion      = () => openBulkVersionModal('add');
 const openBulkRemoveFromVersion = () => openBulkVersionModal('remove');
 
-// Version picker (grouped by project) for bulk link / unlink.
+/** The distinct projects the selected verifications already belong to. */
+function selectionProjects(ids) {
+  const owners = new Map();
+  for (const id of ids) {
+    for (const l of _testLinkIndex.get(id) || []) owners.set(l.projectId, l.projectName);
+  }
+  return owners;
+}
+
+// Version picker (grouped by project) for bulk link / unlink. A verification
+// belongs to one project, so the picker only offers the project the selection is
+// already in - a selection spanning two projects can't be linked in one go.
 async function openBulkVersionModal(mode) {
   const ids = selectedTestIds();
   if (!ids.length) { toast('Select verifications first', 'error'); return; }
+  const owners = selectionProjects(ids);
+  if (owners.size > 1) {
+    const verb = mode === 'add' ? 'link' : 'unlink';
+    openModal(mode === 'add' ? 'Add to version' : 'Remove from version', `
+      <div class="form-error" style="margin-bottom:12px">${ICONS.alert} The selection spans ${owners.size} projects:
+        ${[...owners.values()].map(n => `<b>${esc(n)}</b>`).join(', ')}.</div>
+      <p class="text-sm text-secondary">A verification can only be linked to versions of one project, so ${verb}
+        one project's verifications at a time. Narrow the selection - the <b>All projects</b> filter in the toolbar
+        makes that easy.</p>
+      <div class="modal-footer"><button class="btn-secondary" onclick="closeModal()">Close</button></div>`);
+    return;
+  }
   try {
-    const projects = await API.projects.list();
+    let projects = await API.projects.list();
+    const [ownerId] = [...owners.keys()];
+    if (ownerId) projects = projects.filter(p => p.id === ownerId);
     let groups = '';
     for (const p of projects) {
       const versions = await API.projects.versions(p.id);
@@ -863,7 +895,9 @@ async function openBulkVersionModal(mode) {
     }
     const verb = mode === 'add' ? 'Add to version' : 'Remove from version';
     openModal(verb, `
-      <p class="text-sm text-secondary" style="margin-bottom:12px">${ids.length} verification${ids.length === 1 ? '' : 's'} selected.</p>
+      <p class="text-sm text-secondary" style="margin-bottom:12px">${ids.length} verification${ids.length === 1 ? '' : 's'} selected.
+        ${ownerId ? `They belong to <b>${esc(owners.get(ownerId))}</b>${mode === 'add' ? ' - only its versions can be linked' : ''}.`
+                  : (mode === 'add' ? "They aren't linked to any project yet - the version you pick decides which project they join." : '')}</p>
       <div class="field-group">
         <label for="bulk-version">Version <span class="label-hint">grouped by project</span></label>
         <select id="bulk-version">${groups || '<option value="">No versions available</option>'}</select>
@@ -883,12 +917,16 @@ async function submitBulkVersion(mode) {
     const linked = await API.tests.forVersion(vid);
     if (mode === 'add') {
       const have = new Set(linked.map(vt => vt.testDefId));
-      let added = 0, skipped = 0;
+      let added = 0, skipped = 0, failed = 0, lastError = '';
       for (const id of ids) {
         if (have.has(id)) { skipped++; continue; }
-        try { await API.tests.addToVersion(vid, { testDefId: id }); added++; } catch { /* skip */ }
+        try { await API.tests.addToVersion(vid, { testDefId: id }); added++; }
+        catch (err) { failed++; lastError = err.message; }
       }
-      toast(`Linked ${added} to the version${skipped ? `, ${skipped} already linked` : ''}`, 'success');
+      // Don't swallow rejections - a link refused because the verification
+      // belongs to another project has to be visible.
+      toast(`Linked ${added} to the version${skipped ? `, ${skipped} already linked` : ''}` +
+        (failed ? `, ${failed} refused: ${lastError}` : ''), failed ? 'error' : 'success');
     } else {
       const vtByTest = new Map(linked.map(vt => [vt.testDefId, vt.id]));
       let removed = 0, missing = 0;
@@ -1005,44 +1043,23 @@ function openNewTestModal(opts = {}) {
         if (!_setupModel.rows.length) setupAddRow();
         renderSetupEditor('nt-setup-editor');
       }
-      // Load the library once so the Create button can live-block a name+tags
-      // duplicate (see validateNewTest). A duplicate starts blocked - its name and
-      // tags still match its source - until the user changes one of them.
-      API.tests.list().then(list => { _allTestsCache = list || []; validateNewTest(); })
-        .catch(() => { _allTestsCache = []; validateNewTest(); });
       validateNewTest();
       loadNtLinkTargets();
     } });
 }
 
-// Full library snapshot cached while the create modal is open, for collision checks.
-let _allTestsCache = [];
-
-// Order-insensitive, case-insensitive key for a tag set (matches createTest's
-// trim() parsing) so "A, b" and "b , A" compare equal.
-function tagSetKey(arr) {
-  return [...new Set((arr || []).map(t => String(t).trim().toLowerCase()).filter(Boolean))].sort().join('');
-}
-
-// A verification is a duplicate only when BOTH its name and its exact tag set
-// already exist together. Same name + different tags is allowed, and vice versa.
+// A verification is identified by its Test ID (VT-0001, VT-0002, ...), which the
+// server assigns and which is unique by construction. No combination of title and
+// tags makes a new verification a duplicate of an existing one - two verifications
+// may freely share a name, a tag set, or both. All a create needs is a title.
 function newTestCollision() {
   const title = (document.getElementById('nt-title')?.value || '').trim();
-  const tags  = (document.getElementById('nt-tags')?.value || '').split(',').map(t => t.trim()).filter(Boolean);
   if (!title) return { blocked: true, reason: 'Enter a title to create this verification.' };
-  const key = tagSetKey(tags);
-  const clash = _allTestsCache.some(t => (t.title || '').trim().toLowerCase() === title.toLowerCase() && tagSetKey(t.tags) === key);
-  if (clash) {
-    return { blocked: true, reason: tags.length
-      ? `A verification named “${title}” with these exact tags already exists. Change the name or the tags to create it.`
-      : `An untagged verification named “${title}” already exists. Change the name or add a tag to create it.` };
-  }
   return { blocked: false, reason: 'Create this verification' };
 }
 
-// Reflect the collision state onto the Create button: a blocked button reads as
-// disabled and its hover tooltip explains why (the click is also guarded in
-// createTest, so it can never create a duplicate).
+// Reflect that on the Create button: a blocked button reads as disabled and its
+// hover tooltip explains why (the click is also guarded in createTest).
 function validateNewTest() {
   const btn = document.getElementById('nt-create-btn');
   if (!btn) return;
@@ -1065,7 +1082,10 @@ async function openDuplicateTestModal(testId) {
 // dropdown re-populate without another fetch.
 let _ntLinkVersions = {};   // projectId -> [{ id, name }]
 
-async function loadNtLinkTargets(prefix = 'nt') {
+// opts.restrictProjectId - the project the verification already belongs to. Since
+// a verification can only live in one project, that's the only project offered
+// (the server rejects the rest anyway).
+async function loadNtLinkTargets(prefix = 'nt', opts = {}) {
   const projSel = document.getElementById(`${prefix}-link-project`);
   if (!projSel) return;
   try {
@@ -1077,7 +1097,8 @@ async function loadNtLinkTargets(prefix = 'nt') {
     _ntLinkVersions = {};
     projects.forEach((p, i) => { _ntLinkVersions[p.id] = versionLists[i]; });
     // Only projects with at least one version can be linked to.
-    const linkable = projects.filter(p => (_ntLinkVersions[p.id] || []).length);
+    let linkable = projects.filter(p => (_ntLinkVersions[p.id] || []).length);
+    if (opts.restrictProjectId) linkable = linkable.filter(p => p.id === opts.restrictProjectId);
     projSel.innerHTML = `<option value="">Don't link to a version</option>` +
       linkable.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
     ntLinkProjectChanged(prefix);
@@ -1463,8 +1484,7 @@ async function createTest() {
   const title = document.getElementById('nt-title').value.trim();
   if (!title) { toast('Title required', 'error'); return; }
 
-  // Guard the "blocked" state (in case the disabled-looking button is clicked):
-  // never create a verification whose name AND tags already exist together.
+  // Guard the "blocked" state in case the disabled-looking button is clicked.
   const clash = newTestCollision();
   if (clash.blocked) { toast(clash.reason, 'error'); return; }
 
@@ -1518,6 +1538,9 @@ async function createTest() {
 async function openEditTestModal(testId) {
   const test = await API.tests.get(testId);
   const isTracked = test.type === 'SETUP_TRACKED';
+  // The project this verification already belongs to, if any - it can only be
+  // linked to versions of that one project.
+  const ownerProject = (test.links || [])[0] || null;
   openModal(`Edit: ${test.title}`, `
     <div class="type-banner">
       <span>${isTracked
@@ -1576,7 +1599,9 @@ async function openEditTestModal(testId) {
 
     <div class="divider"></div>
     <h4 class="h-card" style="margin-bottom:6px">Link to version <span class="label-hint">optional</span></h4>
-    <p class="text-muted text-sm" style="margin-bottom:10px">Add this verification to another version. It stays in any versions it's already linked to.</p>
+    <p class="text-muted text-sm" style="margin-bottom:10px">${ownerProject
+      ? `Add this verification to another version of <b>${esc(ownerProject.projectName)}</b> - it stays in the versions it's already linked to. A verification belongs to one project, so to move it elsewhere, unlink it from this project's versions first.`
+      : `Add this verification to a version. Once linked, it belongs to that version's project and can only be linked to versions of that project.`}</p>
     <div class="form-grid">
       <div class="field-group">
         <label for="et-link-project">Project</label>
@@ -1595,7 +1620,7 @@ async function openEditTestModal(testId) {
       renumberSteps('et-steps-list');
       growAllSteps('et-steps-list');
       if (isTracked) { initSetupModel(test.setupColumns, test.setups); renderSetupEditor('et-setup-editor'); }
-      loadNtLinkTargets('et');
+      loadNtLinkTargets('et', { restrictProjectId: ownerProject?.projectId });
     } });
 }
 

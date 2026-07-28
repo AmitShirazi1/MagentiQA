@@ -128,7 +128,7 @@ router.get('/:id', requireAuth, (req, res) => {
   const test = db.tests.findById(req.params.id);
   if (!test) return res.status(404).json({ error: 'Not found' });
   const steps = db.steps.query({ filter: { testId: test.id }, sortBy: 'order', sortDir: 'asc' });
-  res.json({ ...decorateTest(test), steps });
+  res.json({ ...decorateTest(test), steps, links: versionLinkIndex().get(test.id) || [] });
 });
 
 // POST /api/tests
@@ -441,8 +441,23 @@ router.get('/version/:versionId', requireAuth, (req, res) => {
 router.post('/version/:versionId', requireAuth, (req, res) => {
   const { testDefId, configurations, assignedTo } = req.body;
   if (!testDefId) return res.status(400).json({ error: 'testDefId required' });
-  if (!db.versions.findById(req.params.versionId)) return res.status(404).json({ error: 'Version not found' });
+  const version = db.versions.findById(req.params.versionId);
+  if (!version) return res.status(404).json({ error: 'Version not found' });
   if (!db.tests.findById(testDefId)) return res.status(404).json({ error: 'Test not found' });
+
+  // A verification belongs to exactly one project - it may span several of that
+  // project's versions, but never two projects. Refuse the second project rather
+  // than let the library grow links nobody can interpret.
+  const foreign = db.versionTests.findAll({ testDefId })
+    .map(vt => db.versions.findById(vt.versionId))
+    .find(v => v && v.projectId !== version.projectId);
+  if (foreign) {
+    const owner = db.projects.findById(foreign.projectId);
+    return res.status(409).json({
+      error: `This verification already belongs to "${owner?.name || 'another project'}". ` +
+        'A verification can only be linked to versions of one project - unlink it from that project first.',
+    });
+  }
 
   const vt = db.versionTests.create({
     versionId: req.params.versionId,

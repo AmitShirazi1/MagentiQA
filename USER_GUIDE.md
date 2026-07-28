@@ -307,7 +307,8 @@ last), and searchable (clicking a column header re-sorts on top of that default
 order). Each definition
 has:
 
-- An auto ID (`VT-0001`, `VT-0002`, …) that never changes.
+- An auto **Test ID** (`VT-0001`, `VT-0002`, …) that never changes - this, and
+  nothing else, is what identifies the verification.
 - Title, tags, description, preconditions, configuration, files, notes.
 - An ordered list of **steps** (action + expected result). When creating or
   editing a verification, the step editor is built for the keyboard: the action
@@ -329,13 +330,19 @@ steps, setups, and the rest) - change whatever you like (usually the name) and
 create it as a brand-new definition with its own ID. You can also create
 verifications from scratch, or [import](#8-importing-verifications) them in bulk.
 
-Each row's **Linked To** column shows where the definition is actually used: one
-line per project, with a chip for each of its versions underneath. Click a chip to
-jump straight to that version. A definition usually sits in several versions of the
-same project - a new version inherits the previous one's list - so only the newest
-few get a chip and the rest collapse into a **+N** pill; hover it to see the
-remaining version names. A dash means the definition is in the library but isn't
-linked to any version yet.
+Two columns show where each definition is actually used. **Project** is the single
+project it belongs to, and **Versions** lists that project's versions it's linked
+to, one clickable chip each - click a chip to jump straight to that version. A
+definition usually sits in several versions of the same project (a new version
+inherits the previous one's list), so only the newest few get a chip and the rest
+collapse into a **+N** pill; hover it to see the remaining version names. A dash in
+both columns means the definition is in the library but isn't linked anywhere yet.
+
+A verification belongs to **one project** - it can be linked to as many of that
+project's versions as you like, but not to a version of a second project. The
+project is decided by the first version you link it to, and the pickers only offer
+that project from then on; to move a verification elsewhere, unlink it from its
+current project's versions first.
 
 Next to the search box and the **All paths** filter, the **All projects** dropdown
 narrows the list to one project (*All versions*) or to a single version - so you
@@ -352,10 +359,10 @@ can drop an existing verification into another version while you're editing it (
 stays in any versions it's already linked to, and picking one it already belongs
 to changes nothing).
 
-Two verifications may share a **name** *or* a **tag set**, but not both at once:
-if a name-and-tags combination already exists, the **Create Verification** button
-is disabled and hovering it explains why - change the name or the tags to unblock
-it. (This is what stops a fresh duplicate from being created unchanged.)
+Because the Test ID is the identity, two verifications may share a title, a set of
+tags, or both - creating one needs nothing but a title. **Duplicate** therefore
+always gives you a genuinely separate verification with its own Test ID, even if
+you change nothing on the form.
 
 Editing a definition updates it everywhere it's used. Because a change to the
 **steps or expected results** can invalidate runs already signed off, saving such
@@ -368,9 +375,12 @@ exactly as they were. Editing only the title, tags, description, configuration,
 files, preconditions or notes never resets anything.
 
 **Bulk actions** - tick the checkbox on any rows (or the header checkbox to
-select all) and a toolbar appears: **Add to version** or **Remove from version**
-(pick the target from a list grouped by project), or **Delete** the selected
-definitions. Filtering or searching clears the selection.
+select all) and a toolbar appears: **Add to version** or **Remove from version**,
+or **Delete** the selected definitions. The version picker only offers versions of
+the project the selection already belongs to; if the selection spans two projects
+it says so and asks you to narrow it (the **All projects** filter makes that easy).
+A selection of verifications that aren't linked anywhere yet can go to any version.
+Filtering or searching clears the selection.
 
 ---
 
@@ -395,8 +405,9 @@ On the **Setup Trackers** page you can:
   (duplicates get a "(2)" suffix so no two setups collapse onto each other).
 - See **coverage** at a glance - e.g. "7/10 setups passed" - both as a baseline
   (from the table) and per-version (from executions tagged with a setup).
-- See which projects and versions each tracker is linked to, in the same
-  **Linked To** column as the [library](#6-the-verifications-library).
+- See which project and versions each tracker is linked to, in the same
+  **Project** and **Versions** columns as the
+  [library](#6-the-verifications-library).
 
 You can **convert** any verification between *Standard* and *Setup-tracked*. When
 running a setup-tracked verification, the tester chooses which setup the run

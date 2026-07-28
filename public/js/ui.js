@@ -301,23 +301,45 @@ function badge(status) {
   return `<span class="badge badge-${s}">${labels[s] || esc(status)}</span>`;
 }
 
-// ── "Linked To" cell (project → versions) ─────────────────────────────────────
-// Renders a verification's version links (as returned by GET /api/tests) grouped
-// by project: the project name once, then its versions as chips that open the
-// version. A new version inherits the previous one's whole test list, so a
-// verification is routinely in many versions of the same project - only the
-// newest few get a chip and the rest collapse into a "+N" pill listing them in
-// its tooltip, keeping the column from stretching the table.
-function linkedVersionsCell(links, { maxPerProject = 3 } = {}) {
-  if (!links || !links.length) return '<span class="text-muted text-sm">—</span>';
+// ── Project / Versions cells ──────────────────────────────────────────────────
+// A verification belongs to exactly one project and may be linked to several of
+// its versions, so the library splits that into two columns fed by the `links`
+// array of GET /api/tests. Both render "—" when the verification isn't linked
+// anywhere yet.
+//
+// The one-project rule is enforced when linking, but these renderers still show
+// every project they're given rather than hiding a second one - data that
+// shouldn't exist must be visible, not silently trimmed.
 
+/** Group links by project, preserving the server's order. */
+function groupLinksByProject(links) {
   const byProject = new Map();
-  for (const l of links) {
-    if (!byProject.has(l.projectId)) byProject.set(l.projectId, { name: l.projectName, versions: [] });
+  for (const l of links || []) {
+    if (!byProject.has(l.projectId)) byProject.set(l.projectId, { id: l.projectId, name: l.projectName, versions: [] });
     byProject.get(l.projectId).versions.push(l);
   }
+  return [...byProject.values()];
+}
 
-  return [...byProject.values()].map(g => {
+/** The Project column: the verification's project (normally exactly one). */
+function linkedProjectCell(links) {
+  const groups = groupLinksByProject(links);
+  if (!groups.length) return '<span class="text-muted text-sm">—</span>';
+  return groups.map(g => `<div class="link-project-name" title="${esc(g.name)}">${esc(g.name)}</div>`).join('');
+}
+
+/**
+ * The Versions column: one chip per version, each opening that version. A new
+ * version inherits the previous one's whole test list, so a verification is
+ * routinely in many versions - only the newest few get a chip and the rest
+ * collapse into a "+N" pill listing them in its tooltip, keeping the column from
+ * stretching the table.
+ */
+function linkedVersionsCell(links, { maxPerProject = 3 } = {}) {
+  const groups = groupLinksByProject(links);
+  if (!groups.length) return '<span class="text-muted text-sm">—</span>';
+
+  return groups.map(g => {
     const shown = g.versions.slice(0, maxPerProject);
     const rest  = g.versions.slice(maxPerProject);
     const chips = shown.map(v =>
@@ -327,10 +349,10 @@ function linkedVersionsCell(links, { maxPerProject = 3 } = {}) {
     const more = rest.length
       ? `<span class="badge badge-count" title="${esc(rest.map(v => v.versionName).join(', '))}">+${rest.length}</span>`
       : '';
-    return `<div class="link-group">
-        <div class="link-project" title="${esc(g.name)}">${esc(g.name)}</div>
-        <div class="link-chips">${chips}${more}</div>
-      </div>`;
+    // The project label appears only when there's more than one - i.e. only for
+    // data that breaks the one-project rule, where the chips need attributing.
+    const label = groups.length > 1 ? `<div class="link-project" title="${esc(g.name)}">${esc(g.name)}</div>` : '';
+    return `<div class="link-group">${label}<div class="link-chips">${chips}${more}</div></div>`;
   }).join('');
 }
 
