@@ -2011,8 +2011,8 @@ function renderBriefingGrid() {
     }
   }
   // For non-setup-tracked verifications the strip stays empty: their
-  // Configuration / Files / Description live in the "Before you begin" card
-  // (see preExecInfoHtml), and an empty .briefing-strip hides itself.
+  // Configuration / Files live in the "Before you begin" card (see
+  // preExecInfoHtml), and an empty .briefing-strip hides itself.
   grid.innerHTML = html;
 }
 
@@ -2053,16 +2053,17 @@ function hydrateSteps() {
 
 // ── Pre-execution briefing ──────────────────────────────────────────────────
 // One uniform "Before you begin" card. Preconditions, Configuration, and Files
-// (plus any Description) are equal, must-know-before-you-start context, so they
-// share a single presentation - none is emphasised over the others. Renders only
-// the fields that are present; returns '' when there are none.
+// are equal, must-know-before-you-start context, so they share a single
+// presentation - none is emphasised over the others. The Description is not one
+// of them: it introduces the verification and is shown under its title in the
+// header (see execHeaderHtml). Renders only the fields that are present;
+// returns '' when there are none.
 function preExecInfoHtml(test) {
   const t = test || {};
   const rows = [
     ['Preconditions', t.preconditions],
     ['Configuration', t.configuration],
     ['Files', t.files],
-    ['Description', t.description],
   ].filter(([, v]) => v && String(v).trim());
   if (!rows.length) return '';
   return `

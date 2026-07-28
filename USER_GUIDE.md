@@ -466,9 +466,10 @@ verification you want to run.
 
 1. **Record an execution:** the screen is a focused two-column workspace - the
    **test steps** fill the main column, with everything else (setup selector,
-   step navigator, and side panels) in the right-hand column. A highlighted panel
-   heads the main column, laying out the verification's **preconditions,
-   configuration, files and description** as equal, must-know context to read
+   step navigator, and side panels) in the right-hand column. The verification's
+   **description** reads as a short intro under its name in the sticky header,
+   and a highlighted panel heads the main column laying out the
+   **preconditions, configuration and files** as equal, must-know context to read
    before you start. Below it the steps are laid out in two columns - **Action**
    and **Expected result**, labelled once at the top - so you read "do this /
    expect that" down the page at a glance; mark each step **Pass / Fail / Blocked
