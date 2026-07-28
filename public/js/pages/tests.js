@@ -627,16 +627,25 @@ function afterTestMutation() {
   renderTests(currentTestLibraryFilter());
 }
 
-// The live search + path filter of the Verifications Library, read straight from
-// the toolbar. Re-rendering the page after an edit/delete throws the toolbar
-// away, so we capture the filter first and feed it back into renderTests() to
-// keep the user's view where they left it. Returns empty strings when the
-// toolbar isn't present (e.g. the mutation came from another page).
+// The live search + path + project/version filter of the Verifications Library,
+// read straight from the toolbar. Re-rendering the page after an edit/delete
+// throws the toolbar away, so we capture the filter first and feed it back into
+// renderTests() to keep the user's view where they left it. Returns empty
+// strings when the toolbar isn't present (e.g. the mutation came from another
+// page).
 function currentTestLibraryFilter() {
   return {
     search: document.getElementById('test-search')?.value || '',
     path:   document.getElementById('test-path-filter')?.value || '',
+    link:   document.getElementById('test-link-filter')?.value || '',
   };
+}
+
+/** 'p:<id>' / 'v:<id>' from the link filter → the query param the API expects. */
+function linkFilterParam(link) {
+  if (link?.startsWith('v:')) return { versionId: link.slice(2) };
+  if (link?.startsWith('p:')) return { projectId: link.slice(2) };
+  return {};
 }
 
 // ── Verifications Library ─────────────────────────────────────────────────────
@@ -669,6 +678,10 @@ async function renderTests(params = {}) {
           ${[...new Set(tests.map(t => t.path).filter(Boolean))].sort().map(p =>
             `<option value="${esc(p)}" ${p === params.path ? 'selected' : ''}>${esc(p)}</option>`).join('')}
         </select>
+        <select id="test-link-filter" onchange="filterTestLibrary()" style="max-width:240px;width:auto">
+          <option value="">All projects</option>
+          ${linkFilterOptions(tests, params.link)}
+        </select>
         <button class="btn-ghost ml-auto" onclick="window.open(API.exportTests(),'_blank')">${ICONS.download} Export JSON</button>
       </div>
       <div class="bulk-bar hidden" id="vt-bulkbar">
@@ -687,8 +700,8 @@ async function renderTests(params = {}) {
       </div>`;
 
     // Re-apply an active filter - a deep-linked search (e.g. arriving from
-    // global search) or the search/path preserved across an edit or delete.
-    if (params.search || params.path) filterTestLibrary();
+    // global search) or the search/path/link preserved across an edit or delete.
+    if (params.search || params.path || params.link) filterTestLibrary();
   } catch (err) {
     el.innerHTML = `<div class="page-body"><div class="form-error">${ICONS.alert} ${esc(err.message)}</div></div>`;
   }
@@ -709,6 +722,7 @@ function renderTestTable(tests) {
             <th style="width:112px">Actions</th>
             <th>Type</th>
             <th>Tags</th>
+            <th style="width:210px">Linked To</th>
             ${sortableTH('Steps')}
           </tr></thead>
           <tbody>
@@ -731,12 +745,36 @@ function renderTestTable(tests) {
                   ? `<span class="tag">Setup-tracked</span> <span class="text-muted text-sm tabular">${(t.setupCoverage?.passed || 0)}/${(t.setupCoverage?.total || 0)}</span>`
                   : '<span class="text-muted text-sm">Standard</span>'}</td>
                 <td>${(t.tags || []).slice(0, 4).map(tag => `<span class="tag">${esc(tag)}</span>`).join(' ')}</td>
+                <td style="white-space:normal">${linkedVersionsCell(t.links)}</td>
                 <td class="tabular">${(t.steps || []).length}</td>
               </tr>`).join('')}
           </tbody>
         </table>
       </div>
     </div>`;
+}
+
+// Options for the project/version filter, derived from the links of the tests
+// already loaded - no extra requests, and only projects/versions that actually
+// hold verifications are offered. Values are prefixed 'p:' (whole project) or
+// 'v:' (one version); filterTestLibrary() turns them into the query param.
+function linkFilterOptions(tests, selected = '') {
+  const projects = new Map();
+  for (const t of tests) {
+    for (const l of t.links || []) {
+      if (!projects.has(l.projectId)) projects.set(l.projectId, { name: l.projectName, versions: new Map() });
+      projects.get(l.projectId).versions.set(l.versionId, l.versionName);
+    }
+  }
+  const sel = value => (value === selected ? ' selected' : '');
+  return [...projects.entries()]
+    .sort((a, b) => a[1].name.localeCompare(b[1].name))
+    .map(([pid, p]) => `
+      <optgroup label="${esc(p.name)}">
+        <option value="p:${esc(pid)}"${sel(`p:${pid}`)}>All versions</option>
+        ${[...p.versions].sort((a, b) => a[1].localeCompare(b[1], undefined, { numeric: true }))
+          .map(([vid, name]) => `<option value="v:${esc(vid)}"${sel(`v:${vid}`)}>${esc(name)}</option>`).join('')}
+      </optgroup>`).join('');
 }
 
 let _testFilterTimer = null;
@@ -747,15 +785,14 @@ function debounceFilterTests() {
 }
 
 async function filterTestLibrary() {
-  const search = document.getElementById('test-search')?.value || '';
-  const path   = document.getElementById('test-path-filter')?.value || '';
+  const { search, path, link } = currentTestLibraryFilter();
   const target = document.getElementById('test-library-table');
   target.innerHTML = skeletonTable(5);
   // Generation token: while typing, a slow older response must never overwrite
   // the results of a newer query that already landed.
   const gen = ++_testFilterGen;
   try {
-    const tests = await API.tests.list({ search, path });
+    const tests = await API.tests.list({ search, path, ...linkFilterParam(link) });
     if (gen !== _testFilterGen) return;
     target.innerHTML = renderTestTable(tests);
     onVerifSelect();   // selection resets on re-render - refresh the bulk bar

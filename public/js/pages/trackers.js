@@ -40,6 +40,7 @@ function renderTrackersTable(tests) {
             ${sortableTH('Title')}
             <th style="width:84px">Actions</th>
             <th>Tags</th>
+            <th style="width:210px">Linked To</th>
             ${sortableTH('Setups')}
             <th style="width:200px">Coverage</th>
           </tr></thead>
@@ -57,6 +58,7 @@ function renderTrackersTable(tests) {
                   </div>
                 </td>
                 <td>${(t.tags || []).slice(0, 4).map(tag => `<span class="tag">${esc(tag)}</span>`).join(' ')}</td>
+                <td style="white-space:normal">${linkedVersionsCell(t.links)}</td>
                 <td class="tabular">${(t.setups || []).length}</td>
                 <td>${progressBar(cov.passed || 0, cov.total || 0)}</td>
               </tr>`;

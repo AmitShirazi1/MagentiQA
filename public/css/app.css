@@ -863,6 +863,27 @@ tr.row-muted td { opacity: 0.55; }
   border-radius: 5px;
 }
 
+/* Project → version chips: the "Linked To" cell of the verification tables. */
+.link-group + .link-group { margin-top: 6px; }
+.link-project {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-bottom: 3px;
+  overflow-wrap: anywhere;
+}
+.link-chips { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+.link-chips .badge-count { margin-left: 0; }
+.tag.link-chip {
+  cursor: pointer;
+  line-height: 1.5;
+  transition: background var(--t-fast), border-color var(--t-fast), color var(--t-fast);
+}
+.tag.link-chip:hover {
+  background: var(--brand-dim);
+  border-color: var(--brand-text);
+  color: var(--brand-text);
+}
+
 /* ── Buttons ───────────────────────────────────────────────────────────────── */
 .btn-primary, .btn-secondary, .btn-danger, .btn-ghost {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;

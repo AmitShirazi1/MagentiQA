@@ -329,6 +329,20 @@ steps, setups, and the rest) - change whatever you like (usually the name) and
 create it as a brand-new definition with its own ID. You can also create
 verifications from scratch, or [import](#8-importing-verifications) them in bulk.
 
+Each row's **Linked To** column shows where the definition is actually used: one
+line per project, with a chip for each of its versions underneath. Click a chip to
+jump straight to that version. A definition usually sits in several versions of the
+same project - a new version inherits the previous one's list - so only the newest
+few get a chip and the rest collapse into a **+N** pill; hover it to see the
+remaining version names. A dash means the definition is in the library but isn't
+linked to any version yet.
+
+Next to the search box and the **All paths** filter, the **All projects** dropdown
+narrows the list to one project (*All versions*) or to a single version - so you
+can see exactly what a given version contains without leaving the library. It
+combines with the search box and the path filter, and it survives editing a
+verification.
+
 The **New Verification** (and **Duplicate**) form ends with an optional **Link to
 version** section: pick a **Project** and then one of its **Versions** - the same
 cascading choice as on the dashboard - to add the verification to that version the
@@ -343,9 +357,9 @@ if a name-and-tags combination already exists, the **Create Verification** butto
 is disabled and hovering it explains why - change the name or the tags to unblock
 it. (This is what stops a fresh duplicate from being created unchanged.)
 
-The same definition can be linked into many versions; editing it updates it
-everywhere it's used. Because a change to the **steps or expected results** can
-invalidate runs already signed off, saving such an edit **automatically resets
+Editing a definition updates it everywhere it's used. Because a change to the
+**steps or expected results** can invalidate runs already signed off, saving such
+an edit **automatically resets
 that verification to Not Started** in every version that is still open (Draft or
 In Verification), clearing its executions there so it must be re-run; editing a
 single **setup's** details resets only that setup. Versions that have been
@@ -381,6 +395,8 @@ On the **Setup Trackers** page you can:
   (duplicates get a "(2)" suffix so no two setups collapse onto each other).
 - See **coverage** at a glance - e.g. "7/10 setups passed" - both as a baseline
   (from the table) and per-version (from executions tagged with a setup).
+- See which projects and versions each tracker is linked to, in the same
+  **Linked To** column as the [library](#6-the-verifications-library).
 
 You can **convert** any verification between *Standard* and *Setup-tracked*. When
 running a setup-tracked verification, the tester chooses which setup the run

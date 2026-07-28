@@ -52,11 +52,52 @@ function decorateTest(t, { withSetups = true } = {}) {
   return out;
 }
 
+/**
+ * Where every verification definition is used: a Map of
+ * testDefId → [{ projectId, projectName, versionId, versionName, versionStatus }].
+ *
+ * Built from three full reads rather than a query per test - the library lists
+ * the whole catalogue at once, so an N+1 walk of versionTests → versions →
+ * projects would dominate the endpoint. Links whose version no longer resolves
+ * are dropped, and a test linked twice to the same version counts once (there's
+ * no unique index on (versionId, testDefId)).
+ */
+function versionLinkIndex() {
+  const projects = new Map(db.projects.findAll().map(p => [p.id, p]));
+  const versions = new Map(db.versions.findAll().map(v => [v.id, v]));
+  const index = new Map();
+
+  for (const vt of db.versionTests.findAll()) {
+    const version = versions.get(vt.versionId);
+    if (!version) continue;
+    const list = index.get(vt.testDefId) || [];
+    if (list.some(l => l.versionId === version.id)) continue;
+    list.push({
+      projectId: version.projectId,
+      projectName: projects.get(version.projectId)?.name || 'Unknown project',
+      versionId: version.id,
+      versionName: version.name,
+      versionStatus: version.status,
+      _createdAt: version.createdAt,
+    });
+    index.set(vt.testDefId, list);
+  }
+
+  // Group by project, newest version first - the same order the versions list uses.
+  for (const list of index.values()) {
+    list.sort((a, b) =>
+      a.projectName.localeCompare(b.projectName) || String(b._createdAt).localeCompare(String(a._createdAt)));
+    list.forEach(l => delete l._createdAt);
+  }
+  return index;
+}
+
 // ── Test Definitions ──────────────────────────────────────────────────────────
 
 // GET /api/tests - list all test definitions
 router.get('/', requireAuth, (req, res) => {
-  const { search, path: pathFilter, tag, type } = req.query;
+  const { search, path: pathFilter, tag, type, projectId, versionId } = req.query;
+  const links = versionLinkIndex();
   let tests = db.tests.query({ sortBy: 'testId', sortDir: 'asc' });
 
   if (search) {
@@ -70,10 +111,14 @@ router.get('/', requireAuth, (req, res) => {
   if (pathFilter) tests = tests.filter(t => t.path?.startsWith(pathFilter));
   if (type) tests = tests.filter(t => (t.type || 'STANDARD') === type);
   if (tag) tests = tests.filter(t => safeParse(t.tags, []).includes(tag));
+  // Narrow to what is linked to one version, or anywhere in one project.
+  if (versionId)      tests = tests.filter(t => (links.get(t.id) || []).some(l => l.versionId === versionId));
+  else if (projectId) tests = tests.filter(t => (links.get(t.id) || []).some(l => l.projectId === projectId));
 
   const result = tests.map(t => ({
     ...decorateTest(t),
     steps: db.steps.query({ filter: { testId: t.id }, sortBy: 'order', sortDir: 'asc' }),
+    links: links.get(t.id) || [],
   }));
   res.json(result);
 });

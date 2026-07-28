@@ -301,6 +301,39 @@ function badge(status) {
   return `<span class="badge badge-${s}">${labels[s] || esc(status)}</span>`;
 }
 
+// ── "Linked To" cell (project → versions) ─────────────────────────────────────
+// Renders a verification's version links (as returned by GET /api/tests) grouped
+// by project: the project name once, then its versions as chips that open the
+// version. A new version inherits the previous one's whole test list, so a
+// verification is routinely in many versions of the same project - only the
+// newest few get a chip and the rest collapse into a "+N" pill listing them in
+// its tooltip, keeping the column from stretching the table.
+function linkedVersionsCell(links, { maxPerProject = 3 } = {}) {
+  if (!links || !links.length) return '<span class="text-muted text-sm">—</span>';
+
+  const byProject = new Map();
+  for (const l of links) {
+    if (!byProject.has(l.projectId)) byProject.set(l.projectId, { name: l.projectName, versions: [] });
+    byProject.get(l.projectId).versions.push(l);
+  }
+
+  return [...byProject.values()].map(g => {
+    const shown = g.versions.slice(0, maxPerProject);
+    const rest  = g.versions.slice(maxPerProject);
+    const chips = shown.map(v =>
+      `<button type="button" class="tag link-chip" title="Open ${esc(g.name)} - ${esc(v.versionName)}"
+         onclick="event.stopPropagation();navigate('version-detail',{projectId:'${escJs(v.projectId)}',versionId:'${escJs(v.versionId)}'})"
+       >${esc(v.versionName)}</button>`).join('');
+    const more = rest.length
+      ? `<span class="badge badge-count" title="${esc(rest.map(v => v.versionName).join(', '))}">+${rest.length}</span>`
+      : '';
+    return `<div class="link-group">
+        <div class="link-project" title="${esc(g.name)}">${esc(g.name)}</div>
+        <div class="link-chips">${chips}${more}</div>
+      </div>`;
+  }).join('');
+}
+
 // ── KPI card ──────────────────────────────────────────────────────────────────
 // Color is carried by the small indicator dot, not the number - except for
 // alert (failures > 0) and brand-selected values, keeping color intentional.
