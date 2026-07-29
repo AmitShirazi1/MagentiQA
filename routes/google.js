@@ -304,7 +304,7 @@ router.post('/upload-report', requireAuth, async (req, res) => {
       { driveFileId: uploaded.id, driveLink: uploaded.webViewLink,
         cleared: cleared.moved, trashcanPath: cleared.trashcanPath }, req);
 
-    // Keep a permanent copy in the Drive Archive - storage/pdfs/ overwrites this
+    // Keep a permanent copy in the Verifications Archive - storage/pdfs/ overwrites this
     // same file on the next export, so without this the history is lost the
     // moment someone re-exports. Best-effort: the Drive export already
     // succeeded, so a local archiving failure must not fail the request.

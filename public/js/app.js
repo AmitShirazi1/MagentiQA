@@ -147,7 +147,7 @@ async function logout() {
 // All navigable pages. 'project-versions' renders into the projects page element.
 const PAGES = new Set([
   'dashboard', 'projects', 'project-versions', 'tests', 'trackers', 'import',
-  'drive-archive', 'approvals', 'audit', 'admin', 'version-detail', 'test-execute',
+  'approvals', 'audit', 'verifications-archive', 'admin', 'version-detail', 'test-execute',
 ]);
 
 // Per-screen browser-tab titles, so each page is distinguishable in the tab bar
@@ -159,9 +159,9 @@ const PAGE_TITLES = {
   tests:              'Verifications Library',
   trackers:           'Setup Trackers',
   import:             'Import',
-  'drive-archive':    'Drive Archive',
   approvals:          'Approvals',
   audit:              'Audit Trail',
+  'verifications-archive': 'Verifications Archive',
   admin:              'Administration',
   'version-detail':   'Version',
   'test-execute':     'Execute Verification',
@@ -228,9 +228,9 @@ function navigate(page, params = {}, push = true) {
     case 'tests':            renderTests(params);     break;
     case 'trackers':         renderTrackers(params);  break;
     case 'import':           renderImport(params);    break;
-    case 'drive-archive':    renderDriveArchive(params); break;
     case 'approvals':        renderApprovals(params); break;
     case 'audit':            renderAudit(params);     break;
+    case 'verifications-archive': renderVerificationsArchive(params); break;
     case 'admin':            renderAdmin(params);     break;
     case 'version-detail':   renderVersionDetail(params); break;
     case 'test-execute':     renderTestExecute(params);   break;
@@ -383,9 +383,9 @@ const SEARCH_PAGES = [
   { label: 'Verifications Library', page: 'tests' },
   { label: 'Setup Trackers', page: 'trackers' },
   { label: 'Import Verifications', page: 'import' },
-  { label: 'Drive Archive', page: 'drive-archive' },
   { label: 'Approvals', page: 'approvals' },
   { label: 'Audit Trail', page: 'audit' },
+  { label: 'Verifications Archive', page: 'verifications-archive' },
   { label: 'Admin', page: 'admin' },
 ];
 

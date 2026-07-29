@@ -1,13 +1,14 @@
-// public/js/pages/pdfArchive.js - "Drive Archive": permanent history of every
-// PDF verification report ever generated or exported to Google Drive, ordered
-// by project, version and date. Distinct from a live Drive folder (which only
-// ever holds the single most recent export) - this page is the durable record.
+// public/js/pages/pdfArchive.js - "Verifications Archive": permanent history of
+// every PDF verification report ever generated or exported to Google Drive,
+// ordered by project, version and date. Distinct from a live Drive folder
+// (which only ever holds the single most recent export) - this page is the
+// durable record.
 
 let _archiveProjectFilter = '';
 let _archiveRows = [];
 
-async function renderDriveArchive(params = {}) {
-  const el = document.getElementById('page-drive-archive');
+async function renderVerificationsArchive(params = {}) {
+  const el = document.getElementById('page-verifications-archive');
   el.innerHTML = skeletonPage();
   _archiveProjectFilter = params.projectId || '';
 
@@ -18,7 +19,7 @@ async function renderDriveArchive(params = {}) {
     el.innerHTML = `
       <div class="page-header">
         <div>
-          <h1>Drive Archive</h1>
+          <h1>Verifications Archive</h1>
           <p class="subtitle">${rows.length} archived report${rows.length === 1 ? '' : 's'}</p>
         </div>
         <button class="btn-primary" onclick="openCreateArchivePdfModal()">${ICONS.plus} Create PDF</button>
@@ -59,7 +60,7 @@ function archiveProjectOptions(rows, selected) {
 
 async function filterArchiveByProject() {
   const projectId = document.getElementById('archive-project-filter').value;
-  navigate('drive-archive', projectId ? { projectId } : {});
+  navigate('verifications-archive', projectId ? { projectId } : {});
 }
 
 function formatBytes(n) {
@@ -130,7 +131,7 @@ async function exportArchiveToDrive(id) {
   try {
     await API.pdfArchive.exportToDrive(id);
     toast('Exported to Google Drive', 'success');
-    renderDriveArchive(_archiveProjectFilter ? { projectId: _archiveProjectFilter } : {});
+    renderVerificationsArchive(_archiveProjectFilter ? { projectId: _archiveProjectFilter } : {});
   } catch (err) { toast(err.message, 'error'); }
 }
 
@@ -142,7 +143,7 @@ async function deleteArchiveEntry(id) {
   try {
     await API.pdfArchive.delete(id);
     toast('Archived report deleted', 'info');
-    renderDriveArchive(_archiveProjectFilter ? { projectId: _archiveProjectFilter } : {});
+    renderVerificationsArchive(_archiveProjectFilter ? { projectId: _archiveProjectFilter } : {});
   } catch (err) { toast(err.message, 'error'); }
 }
 
@@ -186,7 +187,7 @@ async function bulkDeleteArchive() {
   let done = 0, fail = 0;
   for (const id of ids) { try { await API.pdfArchive.delete(id); done++; } catch { fail++; } }
   toast(`Deleted ${done} report${done === 1 ? '' : 's'}${fail ? `, ${fail} failed` : ''}`, fail ? 'info' : 'success');
-  renderDriveArchive(_archiveProjectFilter ? { projectId: _archiveProjectFilter } : {});
+  renderVerificationsArchive(_archiveProjectFilter ? { projectId: _archiveProjectFilter } : {});
 }
 
 // ── Create PDF (local-only, no Drive export) ────────────────────────────────
@@ -207,7 +208,7 @@ async function openCreateArchivePdfModal() {
         <label for="cap-version">Version</label>
         <select id="cap-version" disabled><option value="">Select a project first…</option></select>
       </div>
-      <p class="text-muted text-sm">Generates that version's PDF verification report and adds it to the Drive Archive. It is not exported to Google Drive - use the archive's "Export to Drive" action for that afterward.</p>
+      <p class="text-muted text-sm">Generates that version's PDF verification report and adds it to the Verifications Archive. It is not exported to Google Drive - use the archive's "Export to Drive" action for that afterward.</p>
       <div id="cap-error" class="form-error hidden"></div>
       <div class="modal-footer">
         <button class="btn-secondary" onclick="closeModal()">Cancel</button>
@@ -254,8 +255,8 @@ async function submitCreateArchivePdf() {
   try {
     await API.pdfArchive.generate(versionId);
     closeModal();
-    toast('PDF added to the Drive Archive', 'success');
-    renderDriveArchive(_archiveProjectFilter ? { projectId: _archiveProjectFilter } : {});
+    toast('PDF added to the Verifications Archive', 'success');
+    renderVerificationsArchive(_archiveProjectFilter ? { projectId: _archiveProjectFilter } : {});
   } catch (err) {
     errEl.textContent = err.message;
     errEl.classList.remove('hidden');

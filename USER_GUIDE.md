@@ -25,7 +25,7 @@ If you are setting the server up rather than using it, start with the
 11. [Evidence](#11-evidence)
 12. [Approvals](#12-approvals)
 13. [Reports & exports](#13-reports--exports)
-14. [Drive Archive](#14-drive-archive)
+14. [Verifications Archive](#14-verifications-archive)
 15. [Audit trail](#15-audit-trail)
 16. [Admin: users & roles](#16-admin-users--roles)
 17. [Backups & restore](#17-backups--restore)
@@ -102,9 +102,9 @@ The left sidebar is your main navigation:
 | **Verifications** | The library of all test definitions |
 | **Setup Trackers** | Verifications that track multiple setups/conditions |
 | **Import** | Bring in verifications from files or Google Drive |
-| **Drive Archive** | Permanent history of every PDF report generated or sent to Drive |
 | **Approvals** | Review and approve/reject verification results |
 | **Audit Trail** | The immutable history of every action |
+| **Verifications Archive** | Permanent history of every PDF report generated or sent to Drive |
 | **Admin** | Users, data export, integrations, **backups** (administrators only - hidden for other roles) |
 
 **Collapsing the sidebar.** The panel icon next to the logo collapses the sidebar
@@ -699,28 +699,30 @@ Failed → Partially Passed → Passed**; **Not Started**, **In Progress** and
   entire verification library as JSON for backup or external processing.
 
 Every report you send with **(B) Export PDF to Drive** is also kept permanently
-in the [Drive Archive](#14-drive-archive) - so replacing a Drive folder's
-contents on the next export never means losing the report that used to be there.
+in the [Verifications Archive](#14-verifications-archive) - so replacing a Drive
+folder's contents on the next export never means losing the report that used to
+be there.
 
 ---
 
-## 14. Drive Archive
+## 14. Verifications Archive
 
 Every PDF report the app produces would otherwise be **ephemeral** - each
 version's *Download PDF* / *Export PDF to Drive* buttons regenerate and
 overwrite the same file, so nothing keeps track of what was actually sent out
-last month. The **Drive Archive** page is that permanent record: every report
-ever generated or exported, ordered by **project, version and date**, kept
-until someone deliberately removes it.
+last month. The **Verifications Archive** page is that permanent record: every
+report ever generated or exported, ordered by **project, version and date**,
+kept until someone deliberately removes it.
 
 An entry lands in the archive one of two ways:
 
 - **Automatically** - every time you use **(B) Export PDF to Drive** on a
   version (see [Reports & exports](#13-reports--exports)), the report that gets
   uploaded is copied into the archive as well.
-- **Manually** - the **Create PDF** button on the Drive Archive page itself.
-  Pick a **project** then a **version**, and it generates that version's report
-  and adds it straight to the archive **without** sending anything to Drive.
+- **Manually** - the **Create PDF** button on the Verifications Archive page
+  itself. Pick a **project** then a **version**, and it generates that version's
+  report and adds it straight to the archive **without** sending anything to
+  Drive.
 
 Each row shows the project, version, filename, date, whether it's currently
 linked to a live file on Drive, its size, and who created it. Tick the checkbox

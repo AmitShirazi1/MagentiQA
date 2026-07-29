@@ -17,6 +17,7 @@ const AUDIT_ENTITY_LABELS = {
   evidence: 'Evidence',
   users: 'User',
   settings: 'Settings',
+  pdfArchives: 'Verifications Archive',
 };
 
 // Same entities, lower-case, for use inside a sentence.
@@ -31,6 +32,7 @@ const AUDIT_ENTITY_WORDS = {
   evidence: 'evidence file',
   users: 'user account',
   settings: 'setting',
+  pdfArchives: 'archived report',
 };
 
 const AUDIT_ACTION_COLORS = {

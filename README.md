@@ -121,7 +121,7 @@ AuditLog  (immutable trail of every CREATE/UPDATE/DELETE/RESET/EXECUTE/APPROVE/S
 | **ExecutionDraft** | Autosaved, **unsigned** working state for a run (step results + summary/deviations, plus `accumulatedMs` - the on-screen time banked so far) before Review & Sign. **Shared** per `(versionTest, setup)`: any user can open and continue one, and whoever signs becomes the recorded performer - the row's `userId` is only the last editor. Drafts never become part of the signed record (no execution, no PDF report entry, no audit log), but the live version view and coverage read them to show `IN_PROGRESS`/`BLOCKED`. Cleared automatically once the run is signed. |
 | **Signature** | FDA 21 CFR Part 11-style electronic signature (`EXECUTED` / `REVIEWED` / `APPROVED`). **Scheme v2** (current): HMAC-SHA256 over `userId:entityId:timestamp:meaning` **plus a SHA-256 digest of the signed content** (the execution's result fields and step results), so editing a signed record after the fact is detected by verify - not just edits to the signature row. Signs an **execution** (the per-verification "Verified By", auto-created on Review & Sign) or a **version** (the report's "Approved By"; version signatures carry no content digest since version state legitimately evolves after sign-off). Legacy scheme-1 rows still verify. |
 | **Evidence** | Files (screenshots, logs, videos, PDFs) attached to an execution; stored under `storage/evidence/<executionId>/`. Paths are persisted **relative to `storage/`**, so the installation can move (backup restore, native ↔ Docker) without orphaning files; legacy absolute paths are migrated at startup. |
-| **PdfArchive** | A permanent record of one generated/exported PDF verification report - unlike `storage/pdfs/`, which is overwritten by the next regeneration, every archived copy is kept forever, browsable on the **Drive Archive** page by project, version and date. Created automatically (`source: 'export'`) when a report is uploaded to Google Drive, or manually (`source: 'manual'`) via the page's **Create PDF**, without involving Drive. Any entry can later be pushed to Drive via **Export to Drive** (same replace-the-destination-folder behavior as a normal Drive export). Deleting an entry is restricted to ADMIN/APPROVER. |
+| **PdfArchive** | A permanent record of one generated/exported PDF verification report - unlike `storage/pdfs/`, which is overwritten by the next regeneration, every archived copy is kept forever, browsable on the **Verifications Archive** page by project, version and date. Created automatically (`source: 'export'`) when a report is uploaded to Google Drive, or manually (`source: 'manual'`) via the page's **Create PDF**, without involving Drive. Any entry can later be pushed to Drive via **Export to Drive** (same replace-the-destination-folder behavior as a normal Drive export). Deleting an entry is restricted to ADMIN/APPROVER. |
 | **Approval** | A **version-level** sign-off request (`scope: 'VERSION'`). Requested manually, or automatically once the version reaches 100% **unit** coverage (every execution unit has a terminal verdict - Passed/Failed/N&#8288;/&#8288;A - so every setup of a setup-tracked verification must have a verdict). An ADMIN/APPROVER resolving it as `APPROVED` writes the version's `APPROVED` signature (the report's "Approved By"); regressing below 100% withdraws an auto-request. (Legacy per-version-test approvals are still supported.) |
 | **User** | An account: `name`, `username`, bcrypt `passwordHash`, `role` (ADMIN/APPROVER/QA_ENGINEER), and `active` (deactivated accounts can't log in but keep their signatures & history). |
 | **Invite** | An admin-issued, single-use, 7-day-expiring token carrying the new account's name/username/role. The invitee opens the link and sets a password to activate it. |
@@ -166,7 +166,7 @@ lib/
   google.js             Drive/Docs client (OAuth, list, download, upload, clear-to-trashcan)
   pdfArchive.js         Copies a generated report into storage/pdf-archive/ and
                         records it as a permanent, browsable pdfArchives row
-                        (Drive Archive) - never overwritten, unlike storage/pdfs/
+                        (Verifications Archive) - never overwritten, unlike storage/pdfs/
   verification-doc.js          Clean .docx template generator (inverse of parsers/docx.js)
   verification-tracker-xlsx.js Clean .xlsx tracker generator (inverse of parsers/xlsx.js)
   templates/
@@ -185,7 +185,7 @@ routes/
   tests.js              Test definitions CRUD + version-test linking
   executions.js         Executions, step results, signatures, evidence upload, CI webhook
   google.js             Drive OAuth + sync (import), report upload, version export to Drive
-  pdfArchive.js         Drive Archive: list/generate/export-to-drive/download/delete
+  pdfArchive.js         Verifications Archive: list/generate/export-to-drive/download/delete
                         archived PDF reports
   misc.js               Import (.docx/.md/.xlsx), PDF/JSON exports, backups, audit, users
                         (incl. invites, deactivation, password reset), approvals,
@@ -203,7 +203,7 @@ public/                 Single-page app (vanilla JS, no build step)
   js/ui.js              Shared UI helpers (toast, modal, badges, theming, sidebar
                         collapse, escaping)
   js/pages/*.js         One file per page: dashboard, projects, tests, trackers,
-                        import, pdfArchive (Drive Archive), approvals, audit, admin
+                        import, pdfArchive (Verifications Archive), approvals, audit, admin
 scripts/
   seed.js               Demo user + CI service account + sample project/version
   backup.js             CLI wrapper around lib/backup.js (npm run backup)
@@ -216,7 +216,7 @@ storage/
   pdfs/                 Generated verification reports (one file per version,
                         overwritten by every regeneration)
   pdf-archive/          Permanent history of generated/exported PDF reports
-                        (Drive Archive), one uniquely-named copy per entry under
+                        (Verifications Archive), one uniquely-named copy per entry under
                         <projectId>/<versionId>/
   imports/              Transient upload staging (cleaned after parsing)
 backups/                Backup archives (magentiqa-backup_<timestamp>.zip)
@@ -302,7 +302,7 @@ All routes are under `/api` and require a session cookie (log in first), except
 | Users | `GET /users` (any authenticated user - feeds assignee pickers) · admin-only: `PUT /users/:id` (name/role) · `POST /users/:id/deactivate` · `POST /users/:id/reactivate` · `POST /users/:id/reset-password` · `POST /users/invite` · `GET /users/invites` · `DELETE /users/invites/:id` |
 | Misc | `GET /audit` (filters: `entity`, `entityId`, `userId`, `action`; `limit`/`offset` paging) · `GET /audit/:id` - both return each entry with `userName` and a `context` object: `actor`, `subject`, the surrounding `project`/`version`/`test`/`setup`/`execution`/`account` (each with the IDs needed to open it), a verification's current `versionLinks`, and `idLabels` mapping every ID in the payload to a name · `GET/POST /approvals` · `PUT /approvals/:id` (ADMIN/APPROVER; version sign-off request: `POST {scope:'VERSION',versionId}`) · `GET /dashboard/:vid` |
 | Google Drive | `GET /google/status` · `GET /google/connect` (start OAuth) · `GET /google/callback` (OAuth redirect) · `POST /google/disconnect` · `GET /google/folders` (list) · `POST /google/folders` (create subfolder) · `GET /google/folder-info` (resolve URL/ID) · `POST /google/sync` (import) · **(B)** `POST /google/upload-report` (PDF report → Drive) · **(C)** `POST /google/export-version` (templates + trackers → Drive). B and C **replace** the destination folder: its contents are moved to "MagentiQA trashcan" in the Drive root first |
-| Drive Archive | `GET /pdf-archive` (filters: `projectId`, `versionId`) · `POST /pdf-archive/generate` (`{versionId}` - generate a version's report and archive it locally, no Drive call) · `POST /pdf-archive/:id/export-to-drive` (upload that archived report to Drive - same replace-the-destination-folder behavior as upload-report above) · `GET /pdf-archive/:id/download` · `DELETE /pdf-archive/:id` (ADMIN/APPROVER) |
+| Verifications Archive | `GET /pdf-archive` (filters: `projectId`, `versionId`) · `POST /pdf-archive/generate` (`{versionId}` - generate a version's report and archive it locally, no Drive call) · `POST /pdf-archive/:id/export-to-drive` (upload that archived report to Drive - same replace-the-destination-folder behavior as upload-report above) · `GET /pdf-archive/:id/download` · `DELETE /pdf-archive/:id` (ADMIN/APPROVER) |
 | CI | `POST /executions/ci` (API-key auth, fail-closed - see below) |
 
 ### Auto-reset on definition edit
@@ -481,11 +481,11 @@ Scopes requested: `drive` (list the folder, upload reports, and write
 verification templates + folders into it) and `documents.readonly` (read Doc
 content).
 
-## Drive Archive
+## Verifications Archive
 
 Every verification report the app generates is otherwise ephemeral -
 `storage/pdfs/` holds exactly one file per version, overwritten by the next
-regeneration or export. The **Drive Archive** page keeps a permanent, browsable
+regeneration or export. The **Verifications Archive** page keeps a permanent, browsable
 copy of every one instead - ordered by project, version and date - independent
 of whatever currently sits in a live Drive folder (which the B/C exports above
 replace on every run).
@@ -496,7 +496,7 @@ An entry is added to the archive one of two ways:
   (`POST /google/upload-report`) - the freshly generated file is copied into the
   archive right after the upload succeeds (best-effort: an archiving failure
   never fails the export itself).
-- **Manually**, via **Create PDF** on the Drive Archive page - generates a
+- **Manually**, via **Create PDF** on the Verifications Archive page - generates a
   version's report and adds it to the archive without exporting it to Drive.
 
 From the archive, any entry - old or freshly created - can be:
@@ -584,7 +584,7 @@ no self-registration); the invitee opens the link once and sets their own passwo
 Enforced server-side: all `/api/users*` admin actions (ADMIN); project and
 version deletes (ADMIN); `PUT /api/approvals/:id` and execution
 counter-signatures (ADMIN/APPROVER); test delete, version-test unlink and reset
-(ADMIN/APPROVER/QA_ENGINEER); deleting a Drive Archive entry (ADMIN/APPROVER -
+(ADMIN/APPROVER/QA_ENGINEER); deleting a Verifications Archive entry (ADMIN/APPROVER -
 creating or exporting one is open to any authenticated role, matching Drive
 export itself). The destructive-action guards are deliberately
 uniform: every path that erases signed history requires the same authority - which

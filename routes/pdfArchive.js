@@ -1,5 +1,5 @@
 /**
- * routes/pdfArchive.js - Drive Archive
+ * routes/pdfArchive.js - Verifications Archive
  *
  * A permanent, browsable history of every PDF verification report ever
  * generated or exported to Google Drive - distinct from storage/pdfs/, which

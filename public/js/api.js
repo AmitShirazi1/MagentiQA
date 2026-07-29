@@ -144,7 +144,7 @@ const API = {
     exportVersion:(vid, folder)  => API.post('/google/export-version', { versionId: vid, folder }),    // (C) blank templates → Drive
   },
 
-  // Drive Archive: permanent history of every generated/exported PDF report
+  // Verifications Archive: permanent history of every generated/exported PDF report
   pdfArchive: {
     list:          (params = {}) => API.get('/pdf-archive' + toQuery(params)),
     generate:      (versionId)   => API.post('/pdf-archive/generate', { versionId }),
