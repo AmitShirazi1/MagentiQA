@@ -120,16 +120,19 @@ async function renderAudit(params = {}) {
       <div class="toolbar">
         <div class="search-bar">
           ${ICONS.search}
-          <input type="text" id="audit-filter" placeholder="Filter by user, project, version, verification…" oninput="filterAuditRows()">
+          <input type="text" id="audit-filter" placeholder="Filter by user, project, version, verification…"
+                 value="${esc(params.q || '')}" oninput="filterAuditRows()">
         </div>
         <select id="audit-action-filter" onchange="filterAuditRows()" style="max-width:170px;width:auto">
           <option value="">All actions</option>
-          ${AUDIT_ACTIONS.map(a => `<option value="${a}">${a}</option>`).join('')}
+          ${AUDIT_ACTIONS.map(a => `<option value="${a}"${a === params.action ? ' selected' : ''}>${a}</option>`).join('')}
         </select>
         <select id="audit-entity-filter" onchange="filterAuditRows()" style="max-width:190px;width:auto">
           <option value="">All record types</option>
-          ${Object.entries(AUDIT_ENTITY_LABELS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}
+          ${Object.entries(AUDIT_ENTITY_LABELS).map(([k, v]) =>
+            `<option value="${k}"${k === params.entity ? ' selected' : ''}>${esc(v)}</option>`).join('')}
         </select>
+        <button class="btn-ghost hidden" id="audit-clear-filters" onclick="clearAuditFilters()">${ICONS.reset} Clear filters</button>
       </div>
       <div class="page-body">
         <div class="card flush">
@@ -154,6 +157,9 @@ async function renderAudit(params = {}) {
           </div>
         </div>
       </div>`;
+
+    // A deep-linked or restored filter applies to the rows just rendered.
+    if (params.q || params.action || params.entity) filterAuditRows();
   } catch (err) {
     el.innerHTML = `<div class="page-body"><div class="form-error">${ICONS.alert} ${esc(err.message)}</div></div>`;
   }
@@ -189,10 +195,8 @@ async function loadMoreAudit() {
     _auditOffset += logs.length;
     _auditCount += logs.length;
     document.getElementById('audit-tbody')?.insertAdjacentHTML('beforeend', logs.map(auditRowHtml).join(''));
-    const count = document.getElementById('audit-count');
-    if (count) count.textContent = `showing latest ${_auditCount}`;
     if (logs.length < AUDIT_PAGE_SIZE) document.getElementById('audit-more-wrap').style.display = 'none';
-    filterAuditRows();   // the active filter must apply to the new rows too
+    filterAuditRows();   // re-applies the active filter to the new rows and updates the count
   } catch (err) {
     toast(err.message, 'error');
   } finally {
@@ -202,15 +206,35 @@ async function loadMoreAudit() {
 }
 
 function filterAuditRows() {
-  const q = (document.getElementById('audit-filter')?.value || '').trim().toLowerCase();
+  const raw = (document.getElementById('audit-filter')?.value || '').trim();
+  const q = raw.toLowerCase();
   const action = document.getElementById('audit-action-filter')?.value || '';
   const entity = document.getElementById('audit-entity-filter')?.value || '';
+  let shown = 0;
   document.querySelectorAll('#audit-table tbody tr').forEach(tr => {
     const matchQ = !q || (tr.dataset.filter || '').includes(q);
     const matchA = !action || tr.dataset.action === action;
     const matchE = !entity || tr.dataset.entity === entity;
-    tr.style.display = matchQ && matchA && matchE ? '' : 'none';
+    const match = matchQ && matchA && matchE;
+    tr.style.display = match ? '' : 'none';
+    if (match) shown++;
   });
+
+  const filtered = !!(q || action || entity);
+  const count = document.getElementById('audit-count');
+  if (count) count.textContent = filtered ? `showing ${shown} of ${_auditCount}` : `showing latest ${_auditCount}`;
+  document.getElementById('audit-clear-filters')?.classList.toggle('hidden', !filtered);
+
+  // Keep the view in the URL, so a reload or a shared link reproduces it.
+  if (currentPage === 'audit') {
+    syncUrlParams({ ...(raw && { q: raw }), ...(action && { action }), ...(entity && { entity }) });
+  }
+}
+
+function clearAuditFilters() {
+  ['audit-filter', 'audit-action-filter', 'audit-entity-filter']
+    .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  filterAuditRows();
 }
 
 // ── Payload helpers ──────────────────────────────────────────────────────────

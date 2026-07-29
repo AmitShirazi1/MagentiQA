@@ -2,6 +2,7 @@
 
 let currentUser = null;
 let currentPage = 'dashboard';
+let currentParams = {};   // params of the page on screen - kept in step with the URL hash
 
 // ── Boot ──────────────────────────────────────────────────────────────────────
 window.addEventListener('DOMContentLoaded', async () => {
@@ -167,9 +168,21 @@ const PAGE_TITLES = {
   'test-execute':     'Execute Verification',
 };
 
-function setPageTitle(page) {
+// The record a deep page is showing (e.g. "TC-014"), prefixed to the tab title
+// so several open tabs / history entries are told apart by what they show, not
+// just which screen they are. Pages that know it call setPageDetail() once their
+// data has loaded; navigate() clears it on every page change.
+let _pageDetail = '';
+
+function setPageTitle(page, detail = _pageDetail) {
   const name = PAGE_TITLES[page];
-  document.title = name ? `MagentiQA - ${name}` : 'MagentiQA - Verification Management';
+  const screen = name ? `MagentiQA - ${name}` : 'MagentiQA - Verification Management';
+  document.title = detail ? `MagentiQA - ${detail} · ${name || 'Verification Management'}` : screen;
+}
+
+function setPageDetail(detail) {
+  _pageDetail = detail || '';
+  setPageTitle(currentPage);
 }
 
 function navigate(page, params = {}, push = true) {
@@ -215,6 +228,8 @@ function navigate(page, params = {}, push = true) {
     pageEl.classList.add('active');
   }
   currentPage = page;
+  currentParams = params;
+  _pageDetail = '';          // the new page names its own record, if it has one
   setPageTitle(page);
 
   // Record history so the browser Back/Forward buttons work
@@ -248,12 +263,32 @@ function parseHash() {
   return { page: m[1], params: Object.fromEntries(new URLSearchParams(m[2] || '')) };
 }
 
+// Reflect a page's own view state (filters, sort) in the address bar without
+// adding a history entry, so reload, bookmark and link-sharing reproduce the
+// view - but Back still means "previous page", not "previous keystroke".
+function syncUrlParams(params = {}) {
+  if (!currentUser) return;
+  currentParams = params;
+  history.replaceState({ page: currentPage, params }, '', hashFor(currentPage, params));
+}
+
 // Browser Back/Forward → re-render the recorded page without pushing again
 window.addEventListener('popstate', (e) => {
   if (!currentUser) return;
   closeModal();
   const target = (e.state && e.state.page) ? e.state : parseHash();
   navigate(target.page, target.params || {}, false);
+});
+
+// A hash typed, pasted or edited in the address bar navigates, like any other
+// site. The guard skips the hash changes the app makes itself (push/replaceState
+// above), which would otherwise re-render the page a second time.
+window.addEventListener('hashchange', () => {
+  if (!currentUser) return;
+  if (location.hash === hashFor(currentPage, currentParams)) return;
+  const { page, params } = parseHash();
+  closeModal();
+  navigate(page, params, false);
 });
 
 // ── Popovers (notifications / user menu) ──────────────────────────────────────
@@ -334,6 +369,10 @@ function toggleUserMenu(e) {
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
         Change password
       </button>
+      <button class="menu-item" onclick="toggleUserMenu(event);openShortcutsModal()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><line x1="6" y1="10" x2="6" y2="10"/><line x1="10" y1="10" x2="10" y2="10"/><line x1="14" y1="10" x2="14" y2="10"/><line x1="18" y1="10" x2="18" y2="10"/><line x1="8" y1="14" x2="16" y2="14"/></svg>
+        Keyboard shortcuts
+      </button>
       <div class="menu-sep"></div>
       <button class="menu-item danger" onclick="logout()">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
@@ -397,12 +436,16 @@ function onGlobalSearch() {
 }
 
 let _searchGen = 0;
+let _searchSel = -1;   // index of the keyboard-highlighted result, -1 = none
 
 async function runGlobalSearch() {
   const input = document.getElementById('global-search');
   const box = document.getElementById('search-results');
   const q = input.value.trim();
-  if (!q) { box.classList.add('hidden'); return; }
+
+  // Empty box, focused: offer the verifications this browser opened most
+  // recently - the fastest way back into work in progress.
+  if (!q) return showRecentSearchResults(box);
 
   const ql = q.toLowerCase();
   const pageHits = SEARCH_PAGES
@@ -420,26 +463,82 @@ async function runGlobalSearch() {
 
   if (!pageHits.length && !testHits.length) {
     box.innerHTML = `<div class="search-empty">No results for “${esc(q)}”</div>`;
-    box.classList.remove('hidden');
+    showSearchResults(box);
     return;
   }
 
+  let i = -1;
   box.innerHTML = `
     ${pageHits.length ? `
       <div class="search-result-group">Pages</div>
       ${pageHits.map(p => `
-        <div class="search-result" onclick="searchGo('${p.page}')">
+        <div class="search-result" data-idx="${++i}" onmouseenter="searchHover(this)" onclick="searchGo('${p.page}')">
           ${ICONS.arrowR}<span class="sr-title">${esc(p.label)}</span>
         </div>`).join('')}` : ''}
     ${testHits.length ? `
       <div class="search-result-group">Verifications</div>
       ${testHits.map(t => `
-        <div class="search-result" onclick="searchGoTest('${esc(t.testId || '')}')">
+        <div class="search-result" data-idx="${++i}" onmouseenter="searchHover(this)" onclick="searchGoTest('${esc(t.testId || '')}')">
           ${ICONS.doc}
           <span class="sr-title">${esc(t.title)}</span>
           <span class="sr-meta">${esc(t.testId || '')}</span>
         </div>`).join('')}` : ''}`;
+  showSearchResults(box);
+}
+
+// Recently opened verifications (tracked per browser by recordRecentVerification)
+function showRecentSearchResults(box) {
+  const recents = getRecentVerifications().slice(0, 5);
+  if (!recents.length) { box.classList.add('hidden'); return; }
+  box.innerHTML = `
+    <div class="search-result-group">Recent</div>
+    ${recents.map((r, i) => `
+      <div class="search-result" data-idx="${i}" onmouseenter="searchHover(this)"
+           onclick="searchGoRecent('${escJs(r.versionTestId)}')">
+        ${ICONS.clock}
+        <span class="sr-title">${esc(r.title || r.testId || 'Verification')}</span>
+        <span class="sr-meta">${esc(relTime(r.at))}</span>
+      </div>`).join('')}`;
+  showSearchResults(box);
+}
+
+// Reveal the dropdown and reset the keyboard highlight to "nothing selected",
+// so ↓ always starts at the first result of whatever is now on screen.
+function showSearchResults(box) {
+  _searchSel = -1;
   box.classList.remove('hidden');
+}
+
+// Keyboard control of the result list: ↑/↓ highlight, Enter opens, Esc clears.
+function searchKey(e) {
+  const box = document.getElementById('search-results');
+  const items = [...box.querySelectorAll('.search-result')];
+
+  if (e.key === 'Escape') { e.preventDefault(); clearGlobalSearch(); return; }
+  if (e.key === 'Enter') {
+    if (!items.length) return;
+    e.preventDefault();
+    (items[_searchSel] || items[0]).click();
+    return;
+  }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  if (box.classList.contains('hidden')) { onGlobalSearch(); return; }
+  if (!items.length) return;
+  e.preventDefault();
+  let next = _searchSel + (e.key === 'ArrowDown' ? 1 : -1);
+  if (next < 0) next = items.length - 1;      // ↑ from nothing selected wraps to the end
+  if (next >= items.length) next = 0;
+  _searchSel = next;
+  items.forEach((el, i) => el.classList.toggle('selected', i === _searchSel));
+  items[_searchSel].scrollIntoView({ block: 'nearest' });
+}
+
+// Mouse and keyboard share one highlight, so hovering moves it rather than
+// showing two "current" rows at once.
+function searchHover(el) {
+  _searchSel = Number(el.dataset.idx);
+  el.parentElement.querySelectorAll('.search-result')
+    .forEach(r => r.classList.toggle('selected', r === el));
 }
 
 function searchGo(page) {
@@ -453,19 +552,44 @@ function searchGoTest(testId) {
   navigate('tests', { search: testId || q });
 }
 
+function searchGoRecent(versionTestId) {
+  const r = getRecentVerifications().find(x => x.versionTestId === versionTestId);
+  clearGlobalSearch();
+  if (!r) return;
+  navigate('test-execute', { versionTestId: r.versionTestId, versionId: r.versionId, projectId: r.projectId });
+}
+
 function clearGlobalSearch() {
   const input = document.getElementById('global-search');
   input.value = '';
   document.getElementById('search-results').classList.add('hidden');
+  _searchSel = -1;
   input.blur();
 }
 
-// Keyboard: "/" focuses global search (unless typing in a field)
+// Global keys: "/" or ⌘/Ctrl+K focus the search, "?" shows the shortcut list.
+// All are suppressed while typing in a field, so they never eat real input.
 document.addEventListener('keydown', (e) => {
-  if (e.key === '/' && !e.ctrlKey && !e.metaKey &&
-      !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) {
+  if (!currentUser) return;
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '');
+
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
     const input = document.getElementById('global-search');
-    if (input && currentUser) { e.preventDefault(); input.focus(); }
+    if (!input) return;
+    e.preventDefault();
+    input.focus();
+    input.select();     // ⌘K on a filled box replaces the old query, as elsewhere
+    onGlobalSearch();
+    return;
+  }
+  if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+
+  if (e.key === '/') {
+    const input = document.getElementById('global-search');
+    if (input) { e.preventDefault(); input.focus(); }
+  } else if (e.key === '?') {
+    e.preventDefault();
+    openShortcutsModal();
   }
 });
 

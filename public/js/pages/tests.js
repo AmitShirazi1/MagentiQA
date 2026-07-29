@@ -252,6 +252,8 @@ async function renderVersionDetail(params = {}) {
       </div>`;
     }).join('');
 
+    setPageDetail(version.name);
+
     el.innerHTML = `
       <div class="page-header">
         <div>
@@ -627,25 +629,122 @@ function afterTestMutation() {
   renderTests(currentTestLibraryFilter());
 }
 
-// The live search + path + project/version filter of the Verifications Library,
-// read straight from the toolbar. Re-rendering the page after an edit/delete
-// throws the toolbar away, so we capture the filter first and feed it back into
-// renderTests() to keep the user's view where they left it. Returns empty
-// strings when the toolbar isn't present (e.g. the mutation came from another
-// page).
+// ── Verifications Library: view state ────────────────────────────────────────
+// The library filters and sorts entirely in the browser over one fetch of the
+// full definition list (the endpoint is unpaged, and the page already loaded all
+// of it). That keeps the active sort alive while filtering - a server round trip
+// per keystroke used to re-render the table and silently drop it - and lets the
+// whole view be described by the URL.
+let _testLibAll = [];        // every definition, unfiltered: the option sets and
+                             // the "N of M" count are derived from this
+let _testLibFilters = {};    // see TEST_LIB_FILTERS
+let _testLibSort = null;     // { col, dir } or null = the default tag order
+
+const TEST_LIB_FILTERS = ['search', 'path', 'testId', 'title', 'type', 'tag', 'project', 'version', 'steps'];
+
+// One sort key per column. Values are compared numerically when both are
+// numbers, otherwise as natural-order text.
+const TEST_LIB_SORTERS = {
+  testId:   t => t.testId || '',
+  title:    t => t.title || '',
+  type:     t => (t.type === 'SETUP_TRACKED' ? 'Setup-tracked' : 'Standard'),
+  tags:     t => (t.tags || []).join(', '),            // all tags, not just the rendered ones
+  project:  t => [...new Set((t.links || []).map(l => l.projectName))].sort().join(', '),
+  versions: t => [...new Set((t.links || []).map(l => l.versionName))].join(', '),
+  steps:    t => (t.steps || []).length,
+};
+
+// The view state as URL params - fed back into renderTests() after an edit or
+// delete (which re-renders the whole page) and into the address bar, so a
+// filtered, sorted view survives a reload and can be shared as a link.
 function currentTestLibraryFilter() {
+  const out = {};
+  for (const k of TEST_LIB_FILTERS) if (_testLibFilters[k]) out[k] = _testLibFilters[k];
+  if (_testLibSort) { out.sort = _testLibSort.col; out.dir = _testLibSort.dir; }
+  return out;
+}
+
+function testLibHasFilters() {
+  return TEST_LIB_FILTERS.some(k => _testLibFilters[k]);
+}
+
+// Read the toolbar + per-column controls. When they aren't on screen (a mutation
+// made from another page) the last known state stands.
+function readTestLibFilters() {
+  if (!document.getElementById('test-search')) return _testLibFilters;
+  const v = id => (document.getElementById(id)?.value || '').trim();
   return {
-    search: document.getElementById('test-search')?.value || '',
-    path:   document.getElementById('test-path-filter')?.value || '',
-    link:   document.getElementById('test-link-filter')?.value || '',
+    search: v('test-search'), path: v('test-path-filter'),
+    testId: v('cf-testId'),   title: v('cf-title'),   type:    v('cf-type'),
+    tag:    v('cf-tag'),      project: v('cf-project'), version: v('cf-version'),
+    steps:  v('cf-steps'),
   };
 }
 
-/** 'p:<id>' / 'v:<id>' from the link filter → the query param the API expects. */
-function linkFilterParam(link) {
-  if (link?.startsWith('v:')) return { versionId: link.slice(2) };
-  if (link?.startsWith('p:')) return { projectId: link.slice(2) };
-  return {};
+/** Step-count filter: "3", "=3", ">3", ">=3", "<3", "<=3". */
+function matchesStepCount(n, expr) {
+  const m = expr.match(/^(>=|<=|>|<|=)?\s*(\d+)$/);
+  if (!m) return true;    // not a count expression yet - don't hide everything
+  const val = Number(m[2]);
+  switch (m[1]) {
+    case '>':  return n > val;
+    case '<':  return n < val;
+    case '>=': return n >= val;
+    case '<=': return n <= val;
+    default:   return n === val;
+  }
+}
+
+function testLibMatches(t, f) {
+  const has = (val, q) => (val || '').toLowerCase().includes(q.toLowerCase());
+  if (f.search && !(has(t.testId, f.search) || has(t.title, f.search) || has(t.description, f.search))) return false;
+  if (f.path    && !(t.path || '').startsWith(f.path)) return false;
+  if (f.testId  && !has(t.testId, f.testId)) return false;
+  if (f.title   && !(has(t.title, f.title) || has(t.description, f.title))) return false;
+  if (f.type    && (t.type || 'STANDARD') !== f.type) return false;
+  if (f.tag     && !(t.tags || []).includes(f.tag)) return false;
+  if (f.project && !(t.links || []).some(l => l.projectId === f.project)) return false;
+  if (f.version && !(t.links || []).some(l => l.versionId === f.version)) return false;
+  if (f.steps   && !matchesStepCount((t.steps || []).length, f.steps)) return false;
+  return true;
+}
+
+function sortTestLibRows(rows) {
+  if (!_testLibSort) {
+    // Default order: by full tag hierarchy then alphabetical by title (untagged
+    // last) - the same order the page has always opened in.
+    rows.sort((a, b) => {
+      const ta = a.tags || [], tb = b.tags || [];
+      if (!ta.length !== !tb.length) return ta.length ? -1 : 1;
+      return cmpTagsThenTitle(ta, a.title, tb, b.title);
+    });
+    return;
+  }
+  const key = TEST_LIB_SORTERS[_testLibSort.col];
+  const sign = _testLibSort.dir === 'desc' ? -1 : 1;
+  rows.sort((a, b) => {
+    const va = key(a), vb = key(b);
+    const cmp = (typeof va === 'number' && typeof vb === 'number')
+      ? va - vb
+      : String(va).localeCompare(String(vb), undefined, { numeric: true, sensitivity: 'base' });
+    return sign * cmp;
+  });
+}
+
+// asc → desc → back to the default order, so a sort can always be undone.
+function sortTestLibrary(col) {
+  if (!TEST_LIB_SORTERS[col]) return;
+  if (_testLibSort?.col !== col)        _testLibSort = { col, dir: 'asc' };
+  else if (_testLibSort.dir === 'asc')  _testLibSort = { col, dir: 'desc' };
+  else                                  _testLibSort = null;
+  applyTestLibraryView();
+}
+
+function clearTestLibraryFilters() {
+  for (const k of TEST_LIB_FILTERS) _testLibFilters[k] = '';
+  ['test-search', 'test-path-filter', 'cf-testId', 'cf-title', 'cf-type', 'cf-tag', 'cf-project', 'cf-version', 'cf-steps']
+    .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  applyTestLibraryView();
 }
 
 // ── Verifications Library ─────────────────────────────────────────────────────
@@ -654,34 +753,34 @@ async function renderTests(params = {}) {
   el.innerHTML = skeletonPage();
 
   try {
-    const tests = await API.tests.list();
-    // Default order: by full tag hierarchy then alphabetical by title (untagged
-    // last). Clicking a sortable column header re-sorts on top of this.
-    tests.sort((a, b) => {
-      const ta = a.tags || [], tb = b.tags || [];
-      if (!ta.length !== !tb.length) return ta.length ? -1 : 1;   // untagged last
-      return cmpTagsThenTitle(ta, a.title, tb, b.title);
-    });
+    _testLibAll = await API.tests.list();
+
+    _testLibFilters = {};
+    for (const k of TEST_LIB_FILTERS) _testLibFilters[k] = params[k] || '';
+    // Links used to be one combined 'p:<id>' / 'v:<id>' filter - keep older
+    // links and bookmarks working by mapping them onto the two column filters.
+    if (params.link?.startsWith('p:')) _testLibFilters.project = params.link.slice(2);
+    if (params.link?.startsWith('v:')) _testLibFilters.version = params.link.slice(2);
+    _testLibSort = TEST_LIB_SORTERS[params.sort]
+      ? { col: params.sort, dir: params.dir === 'desc' ? 'desc' : 'asc' }
+      : null;
 
     el.innerHTML = `
       <div class="page-header">
-        <div><h1>Verifications Library</h1><p class="subtitle">${tests.length} verification definition${tests.length === 1 ? '' : 's'}</p></div>
+        <div><h1>Verifications Library</h1><p class="subtitle" id="test-lib-count"></p></div>
         <button class="btn-primary" onclick="openNewTestModal()">${ICONS.plus} New Verification</button>
       </div>
       <div class="toolbar">
         <div class="search-bar">
           ${ICONS.search}
-          <input type="text" id="test-search" placeholder="Search verifications…" value="${esc(params.search || '')}" oninput="debounceFilterTests()">
+          <input type="text" id="test-search" placeholder="Search verifications…" value="${esc(_testLibFilters.search)}" oninput="debounceFilterTests()">
         </div>
-        <select id="test-path-filter" onchange="filterTestLibrary()" style="max-width:220px;width:auto">
+        <select id="test-path-filter" onchange="applyTestLibraryView()" style="max-width:220px;width:auto">
           <option value="">All paths</option>
-          ${[...new Set(tests.map(t => t.path).filter(Boolean))].sort().map(p =>
-            `<option value="${esc(p)}" ${p === params.path ? 'selected' : ''}>${esc(p)}</option>`).join('')}
+          ${[...new Set(_testLibAll.map(t => t.path).filter(Boolean))].sort().map(p =>
+            `<option value="${esc(p)}" ${p === _testLibFilters.path ? 'selected' : ''}>${esc(p)}</option>`).join('')}
         </select>
-        <select id="test-link-filter" onchange="filterTestLibrary()" style="max-width:240px;width:auto">
-          <option value="">All projects</option>
-          ${linkFilterOptions(tests, params.link)}
-        </select>
+        <button class="btn-ghost hidden" id="test-clear-filters" onclick="clearTestLibraryFilters()">${ICONS.reset} Clear filters</button>
         <button class="btn-ghost ml-auto" onclick="window.open(API.exportTests(),'_blank')">${ICONS.download} Export JSON</button>
       </div>
       <div class="bulk-bar hidden" id="vt-bulkbar">
@@ -694,14 +793,10 @@ async function renderTests(params = {}) {
         </div>
       </div>
       <div class="page-body">
-        <div id="test-library-table">
-          ${renderTestTable(tests)}
-        </div>
+        <div id="test-library-table"></div>
       </div>`;
 
-    // Re-apply an active filter - a deep-linked search (e.g. arriving from
-    // global search) or the search/path/link preserved across an edit or delete.
-    if (params.search || params.path || params.link) filterTestLibrary();
+    applyTestLibraryView({ rebuild: true });
   } catch (err) {
     el.innerHTML = `<div class="page-body"><div class="form-error">${ICONS.alert} ${esc(err.message)}</div></div>`;
   }
@@ -711,101 +806,181 @@ async function renderTests(params = {}) {
 // can tell which project the selection belongs to without re-fetching.
 let _testLinkIndex = new Map();
 
-function renderTestTable(tests) {
-  _testLinkIndex = new Map(tests.map(t => [t.id, t.links || []]));
-  if (!tests.length) return emptyState('No verifications found', 'Import verification files or create definitions manually.', {
-    action: { label: 'New Verification', onclick: 'openNewTestModal()' },
+/** Sortable header for a library column, painted with the active direction. */
+function libTH(label, col, attrs = '') {
+  return sortableTH(label, {
+    onclick: `sortTestLibrary('${col}')`,
+    dir: _testLibSort?.col === col ? _testLibSort.dir : null,
+    attrs: `data-col="${col}" ${attrs}`,
   });
-  return `
-    <div class="card flush">
-      <div class="table-wrap">
-        <table>
-          <thead><tr>
-            <th style="width:34px"><input type="checkbox" id="vt-check-all" title="Select all" onclick="toggleAllVerifs(this)"></th>
-            ${sortableTH('Test ID')}
-            ${sortableTH('Title')}
-            <th style="width:112px">Actions</th>
-            <th>Type</th>
-            <th>Tags</th>
-            ${sortableTH('Project')}
-            <th style="width:180px">Versions</th>
-            ${sortableTH('Steps')}
-          </tr></thead>
-          <tbody>
-            ${tests.map(t => `
-              <tr>
-                <td><input type="checkbox" class="vt-check" value="${t.id}" onclick="onVerifSelect()"></td>
-                <td class="mono">${esc(t.testId)}</td>
-                <td>
-                  <div class="clickable-title" onclick="openEditTestModal('${t.id}')">${esc(t.title)}</div>
-                  ${t.description ? `<div class="text-muted text-sm" style="margin-top:2px">${esc(trunc(t.description))}</div>` : ''}
-                </td>
-                <td>
-                  <div style="display:flex;gap:2px;flex-wrap:nowrap">
-                    <button class="icon-btn" title="Edit" aria-label="Edit verification" onclick="openEditTestModal('${t.id}')">${ICONS.edit}</button>
-                    <button class="icon-btn" title="Duplicate" aria-label="Duplicate verification" onclick="openDuplicateTestModal('${t.id}')">${ICONS.copy}</button>
-                    <button class="icon-btn" title="Delete" aria-label="Delete verification" style="color:var(--fail)" onclick="deleteTest('${t.id}')">${ICONS.trash}</button>
-                  </div>
-                </td>
-                <td>${t.type === 'SETUP_TRACKED'
-                  ? `<span class="tag">Setup-tracked</span> <span class="text-muted text-sm tabular">${(t.setupCoverage?.passed || 0)}/${(t.setupCoverage?.total || 0)}</span>`
-                  : '<span class="text-muted text-sm">Standard</span>'}</td>
-                <td>${(t.tags || []).slice(0, 4).map(tag => `<span class="tag">${esc(tag)}</span>`).join(' ')}</td>
-                <td style="white-space:normal">${linkedProjectCell(t.links)}</td>
-                <td style="white-space:normal">${linkedVersionsCell(t.links)}</td>
-                <td class="tabular">${(t.steps || []).length}</td>
-              </tr>`).join('')}
-          </tbody>
-        </table>
-      </div>
-    </div>`;
 }
 
-// Options for the project/version filter, derived from the links of the tests
-// already loaded - no extra requests, and only projects/versions that actually
-// hold verifications are offered. Values are prefixed 'p:' (whole project) or
-// 'v:' (one version); filterTestLibrary() turns them into the query param.
-function linkFilterOptions(tests, selected = '') {
+function libTextFilter(id, value, placeholder) {
+  return `<input type="text" class="col-filter" id="${id}" value="${esc(value)}"
+    placeholder="${esc(placeholder)}" aria-label="Filter by ${esc(placeholder)}" oninput="debounceFilterTests()">`;
+}
+
+function libSelectFilter(id, value, allLabel, optionsHtml) {
+  return `<select class="col-filter" id="${id}" onchange="applyTestLibraryView()" aria-label="${esc(allLabel)}">
+    <option value="">${esc(allLabel)}</option>${optionsHtml}</select>`;
+}
+
+// Filter option sets, always derived from the full definition list so the
+// choices stay put while filtering, and only values that actually occur are
+// offered. No extra requests - the links come with each definition.
+function libProjectIndex() {
   const projects = new Map();
-  for (const t of tests) {
+  for (const t of _testLibAll) {
     for (const l of t.links || []) {
       if (!projects.has(l.projectId)) projects.set(l.projectId, { name: l.projectName, versions: new Map() });
       projects.get(l.projectId).versions.set(l.versionId, l.versionName);
     }
   }
-  const sel = value => (value === selected ? ' selected' : '');
-  return [...projects.entries()]
-    .sort((a, b) => a[1].name.localeCompare(b[1].name))
-    .map(([pid, p]) => `
-      <optgroup label="${esc(p.name)}">
-        <option value="p:${esc(pid)}"${sel(`p:${pid}`)}>All versions</option>
-        ${[...p.versions].sort((a, b) => a[1].localeCompare(b[1], undefined, { numeric: true }))
-          .map(([vid, name]) => `<option value="v:${esc(vid)}"${sel(`v:${vid}`)}>${esc(name)}</option>`).join('')}
-      </optgroup>`).join('');
+  return [...projects.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name));
+}
+
+function libTagOptions(selected) {
+  const tags = [...new Set(_testLibAll.flatMap(t => t.tags || []))].sort((a, b) =>
+    a.localeCompare(b, undefined, { numeric: true }));
+  return tags.map(tag =>
+    `<option value="${esc(tag)}"${tag === selected ? ' selected' : ''}>${esc(tag)}</option>`).join('');
+}
+
+function libProjectOptions(selected) {
+  return libProjectIndex().map(([pid, p]) =>
+    `<option value="${esc(pid)}"${pid === selected ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
+}
+
+function libVersionOptions(selected) {
+  return libProjectIndex().map(([, p]) => `
+    <optgroup label="${esc(p.name)}">
+      ${[...p.versions].sort((a, b) => a[1].localeCompare(b[1], undefined, { numeric: true }))
+        .map(([vid, name]) => `<option value="${esc(vid)}"${vid === selected ? ' selected' : ''}>${esc(name)}</option>`).join('')}
+    </optgroup>`).join('');
+}
+
+function renderTestTable(tests) {
+  // Empty because nothing exists yet vs. empty because of the filters: only the
+  // former replaces the table, so the filter controls never vanish under the
+  // user (that would leave no way to widen the filter again).
+  if (!_testLibAll.length) return emptyState('No verifications found', 'Import verification files or create definitions manually.', {
+    action: { label: 'New Verification', onclick: 'openNewTestModal()' },
+  });
+  const f = _testLibFilters;
+  return `
+    <div class="card flush">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:34px"><input type="checkbox" id="vt-check-all" title="Select all" onclick="toggleAllVerifs(this)"></th>
+              ${libTH('Test ID', 'testId')}
+              ${libTH('Title', 'title')}
+              <th style="width:112px">Actions</th>
+              ${libTH('Type', 'type')}
+              ${libTH('Tags', 'tags')}
+              ${libTH('Project', 'project')}
+              ${libTH('Versions', 'versions', 'style="width:180px"')}
+              ${libTH('Steps', 'steps')}
+            </tr>
+            <tr class="filter-row">
+              <th></th>
+              <th>${libTextFilter('cf-testId', f.testId, 'ID')}</th>
+              <th>${libTextFilter('cf-title', f.title, 'Title or description')}</th>
+              <th></th>
+              <th>${libSelectFilter('cf-type', f.type, 'All types', `
+                <option value="STANDARD"${f.type === 'STANDARD' ? ' selected' : ''}>Standard</option>
+                <option value="SETUP_TRACKED"${f.type === 'SETUP_TRACKED' ? ' selected' : ''}>Setup-tracked</option>`)}</th>
+              <th>${libSelectFilter('cf-tag', f.tag, 'All tags', libTagOptions(f.tag))}</th>
+              <th>${libSelectFilter('cf-project', f.project, 'All projects', libProjectOptions(f.project))}</th>
+              <th>${libSelectFilter('cf-version', f.version, 'All versions', libVersionOptions(f.version))}</th>
+              <th>${libTextFilter('cf-steps', f.steps, 'e.g. >3')}</th>
+            </tr>
+          </thead>
+          <tbody>${testLibRowsHtml(tests)}</tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+function testLibRowsHtml(tests) {
+  _testLinkIndex = new Map(tests.map(t => [t.id, t.links || []]));
+  if (!tests.length) return `<tr><td colspan="9" class="table-empty-cell">No verifications match these filters</td></tr>`;
+  return tests.map(t => `
+    <tr>
+      <td><input type="checkbox" class="vt-check" value="${t.id}" onclick="onVerifSelect()"></td>
+      <td class="mono">${esc(t.testId)}</td>
+      <td>
+        <div class="clickable-title" onclick="openEditTestModal('${t.id}')">${esc(t.title)}</div>
+        ${t.description ? `<div class="text-muted text-sm" style="margin-top:2px">${esc(trunc(t.description))}</div>` : ''}
+      </td>
+      <td>
+        <div style="display:flex;gap:2px;flex-wrap:nowrap">
+          <button class="icon-btn" title="Edit" aria-label="Edit verification" onclick="openEditTestModal('${t.id}')">${ICONS.edit}</button>
+          <button class="icon-btn" title="Duplicate" aria-label="Duplicate verification" onclick="openDuplicateTestModal('${t.id}')">${ICONS.copy}</button>
+          <button class="icon-btn" title="Delete" aria-label="Delete verification" style="color:var(--fail)" onclick="deleteTest('${t.id}')">${ICONS.trash}</button>
+        </div>
+      </td>
+      <td>${t.type === 'SETUP_TRACKED'
+        ? `<span class="tag">Setup-tracked</span> <span class="text-muted text-sm tabular">${(t.setupCoverage?.passed || 0)}/${(t.setupCoverage?.total || 0)}</span>`
+        : '<span class="text-muted text-sm">Standard</span>'}</td>
+      <td>${(t.tags || []).slice(0, 4).map(tag => `<span class="tag">${esc(tag)}</span>`).join(' ')}</td>
+      <td style="white-space:normal">${linkedProjectCell(t.links)}</td>
+      <td style="white-space:normal">${linkedVersionsCell(t.links)}</td>
+      <td class="tabular">${(t.steps || []).length}</td>
+    </tr>`).join('');
 }
 
 let _testFilterTimer = null;
-let _testFilterGen = 0;
 function debounceFilterTests() {
   clearTimeout(_testFilterTimer);
-  _testFilterTimer = setTimeout(filterTestLibrary, 250);
+  _testFilterTimer = setTimeout(applyTestLibraryView, 250);
 }
 
-async function filterTestLibrary() {
-  const { search, path, link } = currentTestLibraryFilter();
+// Filter + sort + repaint. Only the row bodies are replaced: re-rendering the
+// header would throw away the filter control the user is typing in.
+function applyTestLibraryView({ rebuild = false } = {}) {
   const target = document.getElementById('test-library-table');
-  target.innerHTML = skeletonTable(5);
-  // Generation token: while typing, a slow older response must never overwrite
-  // the results of a newer query that already landed.
-  const gen = ++_testFilterGen;
-  try {
-    const tests = await API.tests.list({ search, path, ...linkFilterParam(link) });
-    if (gen !== _testFilterGen) return;
-    target.innerHTML = renderTestTable(tests);
-    onVerifSelect();   // selection resets on re-render - refresh the bulk bar
-  } catch (err) {
-    if (gen === _testFilterGen) target.innerHTML = `<div class="form-error">${ICONS.alert} ${esc(err.message)}</div>`;
+  if (!target) return;
+
+  // On a rebuild the state was just set from the URL params and the per-column
+  // controls don't exist yet - reading them would wipe a deep-linked filter.
+  if (!rebuild) _testLibFilters = readTestLibFilters();
+  const rows = _testLibAll.filter(t => testLibMatches(t, _testLibFilters));
+  sortTestLibRows(rows);
+
+  const table = target.querySelector('table');
+  if (rebuild || !table) {
+    target.innerHTML = renderTestTable(rows);
+  } else {
+    table.querySelector('tbody').innerHTML = testLibRowsHtml(rows);
+    paintTestLibHeaders(table);
   }
+
+  onVerifSelect();   // the selection resets with the rows - refresh the bulk bar
+
+  const count = document.getElementById('test-lib-count');
+  if (count) {
+    count.textContent = testLibHasFilters()
+      ? `${rows.length} of ${_testLibAll.length} verification definition${_testLibAll.length === 1 ? '' : 's'}`
+      : `${_testLibAll.length} verification definition${_testLibAll.length === 1 ? '' : 's'}`;
+  }
+  document.getElementById('test-clear-filters')?.classList.toggle('hidden', !testLibHasFilters());
+  document.querySelectorAll('#test-library-table .col-filter')
+    .forEach(el => el.classList.toggle('filled', !!el.value));
+
+  if (currentPage === 'tests') syncUrlParams(currentTestLibraryFilter());
+}
+
+/** Paint the sorted column's arrow after a body-only re-render. */
+function paintTestLibHeaders(table) {
+  table.querySelectorAll('th.sortable[data-col]').forEach(th => {
+    const active = _testLibSort?.col === th.dataset.col;
+    th.classList.toggle('sorted', !!active);
+    if (active) th.dataset.dir = _testLibSort.dir; else delete th.dataset.dir;
+    const arrow = th.querySelector('.sort-arrow');
+    if (arrow) arrow.textContent = active && _testLibSort.dir === 'desc' ? '▼' : '▲';
+  });
 }
 
 // ── Bulk operations (Verifications library) ──────────────────────────────────
@@ -1033,7 +1208,7 @@ function openNewTestModal(opts = {}) {
     <div class="modal-footer">
       <button class="btn-secondary" onclick="closeModal()">Cancel</button>
       <button class="btn-primary" id="nt-create-btn" onclick="createTest()">Create Verification</button>
-    </div>`, { onOpen: () => {
+    </div>`, { wide: presetTracked, onOpen: () => {
       if (src && (src.steps || []).length) {
         document.getElementById('nt-steps-list').innerHTML =
           src.steps.map(s => stepRowHTML('nt-steps-list', s.action, s.expectedResult || '')).join('');
@@ -1043,7 +1218,7 @@ function openNewTestModal(opts = {}) {
       }
       initSetupModel(src?.setupColumns || [], src?.setups || []);
       if (presetTracked) {
-        if (!_setupModel.rows.length) setupAddRow();
+        setupEnsureRow();
         renderSetupEditor('nt-setup-editor');
       }
       validateNewTest();
@@ -1123,8 +1298,12 @@ function ntLinkProjectChanged(prefix = 'nt') {
 function toggleNewTestType() {
   const tracked = document.querySelector('input[name="nt-type"]:checked')?.value === 'SETUP_TRACKED';
   document.getElementById('nt-setup-section').classList.toggle('hidden', !tracked);
-  if (tracked && !_setupModel.rows.length) setupAddRow();   // seed one empty setup row
-  if (tracked) renderSetupEditor('nt-setup-editor');
+  // The setups table needs room for several columns of wrapping text.
+  document.getElementById('modal-box').classList.toggle('modal-wide', tracked);
+  if (tracked) {
+    setupEnsureRow();
+    renderSetupEditor('nt-setup-editor');   // rendered while visible, so cells size correctly
+  }
 }
 
 // Markup for one editable step row. The action/expected boxes are auto-growing
@@ -1339,7 +1518,12 @@ function initSetupModel(columns, setups) {
   };
 }
 
-function renderSetupEditor(containerId) {
+// Cells are auto-growing textareas (like the step boxes) so a long setup detail
+// wraps and is readable in full instead of scrolling through one line, and the
+// whole table is keyboard-drivable - see setupKey / setupColKey.
+//   focus  optional { r, c, where } cell or { col } column name to focus once
+//          rendered, since every structural change re-renders the container
+function renderSetupEditor(containerId, focus = null) {
   _setupContainerId = containerId;
   const m = _setupModel;
   const sIdx = statusColIndex(m.columns);
@@ -1353,22 +1537,25 @@ function renderSetupEditor(containerId) {
           ${m.columns.map((c, ci) => `
             <th>
               <div class="setup-col-head">
-                <input class="setup-col-name" value="${esc(c)}" oninput="setupSetColName(${ci}, this.value)" placeholder="Column">
-                <button type="button" class="icon-btn" title="Remove column" onclick="setupRemoveColumn(${ci})">${ICONS.trash}</button>
+                <input class="setup-col-name" data-c="${ci}" value="${esc(c)}" placeholder="Column"
+                       oninput="setupSetColName(${ci}, this.value)" onkeydown="setupColKey(event, this)">
+                <button type="button" class="icon-btn" tabindex="-1" title="Remove column" onclick="setupRemoveColumn(${ci})">${ICONS.trash}</button>
               </div>
             </th>`).join('')}
         </tr></thead>
         <tbody>
           ${m.rows.map((row, ri) => `
             <tr>
-              <td><button type="button" class="icon-btn" title="Remove setup" onclick="setupRemoveRow(${ri})">${ICONS.trash}</button></td>
+              <td><button type="button" class="icon-btn" tabindex="-1" title="Remove setup" onclick="setupRemoveRow(${ri})">${ICONS.trash}</button></td>
               ${m.columns.map((_, ci) => `<td>${
                 ci === sIdx
-                  ? `<select class="setup-cell" onchange="setupSetCell(${ri},${ci},this.value)">
+                  ? `<select class="setup-cell" data-r="${ri}" data-c="${ci}" onchange="setupSetCell(${ri},${ci},this.value)">
                        ${['', 'PASSED', 'FAILED', 'PENDING'].map(o =>
                          `<option value="${o}" ${o === (row[ci] || '') ? 'selected' : ''}>${o || '-'}</option>`).join('')}
                      </select>`
-                  : `<input class="setup-cell" value="${esc(row[ci] || '')}" oninput="setupSetCell(${ri},${ci},this.value)">`
+                  : `<textarea rows="1" class="setup-cell setup-cell-area" data-r="${ri}" data-c="${ci}"
+                       oninput="setupSetCell(${ri},${ci},this.value); autoGrowStep(this)"
+                       onkeydown="setupKey(event, this)">${esc(row[ci] || '')}</textarea>`
               }</td>`).join('')}
             </tr>`).join('')}
         </tbody>
@@ -1377,7 +1564,109 @@ function renderSetupEditor(containerId) {
     <div class="btn-row" style="margin-top:8px">
       <button type="button" class="btn-ghost btn-sm" onclick="setupAddColumn()">${ICONS.plus} Column</button>
       <button type="button" class="btn-ghost btn-sm" onclick="setupAddRow()">${ICONS.plus} Setup</button>
-    </div>`;
+    </div>
+    <p class="setup-editor-hint"><kbd>Enter</kbd> new setup · <kbd>${MOD_KEY}</kbd><kbd>Enter</kbd> new column ·
+      <kbd>Shift</kbd><kbd>Enter</kbd> line break · arrows move between boxes</p>`;
+
+  growAllSetupCells();
+  if (!focus) return;
+  if (focus.col != null) {
+    const head = el.querySelector(`.setup-col-name[data-c="${focus.col}"]`);
+    if (head) { head.focus(); head.select(); }   // typing replaces the placeholder name
+  } else if (focus.r != null) {
+    setupFocusCell(focus.r, focus.c || 0, focus.where);
+  }
+}
+
+function growAllSetupCells() {
+  document.getElementById(_setupContainerId)?.querySelectorAll('.setup-cell-area').forEach(autoGrowStep);
+}
+
+/** Focus one setup cell by position. Returns false when there is no such cell. */
+function setupFocusCell(r, c, where = 'start') {
+  const el = document.getElementById(_setupContainerId)?.querySelector(`.setup-cell[data-r="${r}"][data-c="${c}"]`);
+  if (!el) return false;
+  if (el.tagName === 'TEXTAREA') focusStepField(el, where);
+  else el.focus();      // the Status column is a <select>
+  return true;
+}
+
+// Keyboard navigation across the setup cells, mirroring the step editor:
+//   Enter          → add a setup below this one (Shift+Enter = literal newline)
+//   ⌘/Ctrl+Enter   → add a column
+//   ←/→            → move within the text, then to the previous/next cell
+//   ↑/↓            → move within a wrapped cell, then to the same column of the
+//                    setup above/below (↑ from the first setup reaches its header)
+function setupKey(e, el) {
+  const container = document.getElementById(_setupContainerId);
+  if (!container) return;
+  const r = Number(el.dataset.r), c = Number(el.dataset.c);
+
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    if (e.metaKey || e.ctrlKey) setupAddColumn();
+    else setupInsertRow(r);
+    return;
+  }
+  if (!e.key.startsWith('Arrow')) return;
+
+  // Row-major order of the editable cells (the Status <select> handles its own keys).
+  const cells = [...container.querySelectorAll('.setup-cell-area')];
+  const i = cells.indexOf(el);
+  const collapsed = el.selectionStart === el.selectionEnd;
+  const atStart = collapsed && el.selectionStart === 0;
+  const atEnd   = collapsed && el.selectionStart === el.value.length;
+
+  if (e.key === 'ArrowRight' && atEnd && i < cells.length - 1) {
+    e.preventDefault();
+    focusStepField(cells[i + 1], 'start');
+  } else if (e.key === 'ArrowLeft' && atStart && i > 0) {
+    e.preventDefault();
+    focusStepField(cells[i - 1], 'end');
+  } else if (e.key === 'ArrowUp' && stepCaretLine(el).first) {
+    if (r > 0) { e.preventDefault(); setupFocusCell(r - 1, c, 'end'); }
+    else {
+      const head = container.querySelector(`.setup-col-name[data-c="${c}"]`);
+      if (head) { e.preventDefault(); focusStepField(head, 'end'); }
+    }
+  } else if (e.key === 'ArrowDown' && stepCaretLine(el).last) {
+    if (setupFocusCell(r + 1, c, 'start')) e.preventDefault();
+  }
+}
+
+// Same keys on the column-name inputs, so a column can be named, moved away from
+// and added without reaching for the mouse.
+function setupColKey(e, el) {
+  const container = document.getElementById(_setupContainerId);
+  if (!container) return;
+  const c = Number(el.dataset.c);
+
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (e.metaKey || e.ctrlKey) setupAddColumn();
+    else if (!setupFocusCell(0, c, 'end')) setupAddRow();
+    return;
+  }
+  if (!e.key.startsWith('Arrow')) return;
+
+  const heads = [...container.querySelectorAll('.setup-col-name')];
+  const i = heads.indexOf(el);
+  const collapsed = el.selectionStart === el.selectionEnd;
+
+  if (e.key === 'ArrowDown') {
+    if (setupFocusCell(0, c, 'start')) e.preventDefault();
+  } else if (e.key === 'ArrowRight' && collapsed && el.selectionStart === el.value.length && i < heads.length - 1) {
+    e.preventDefault();
+    focusStepField(heads[i + 1], 'start');
+  } else if (e.key === 'ArrowLeft' && collapsed && el.selectionStart === 0 && i > 0) {
+    e.preventDefault();
+    focusStepField(heads[i - 1], 'end');
+  }
+}
+
+/** Seed one empty setup in the model (no re-render - the caller renders). */
+function setupEnsureRow() {
+  if (!_setupModel.rows.length) _setupModel.rows.push(_setupModel.columns.map(() => ''));
 }
 
 function setupSetColName(ci, val) { _setupModel.columns[ci] = val; }
@@ -1389,13 +1678,21 @@ function setupAddColumn() {
   const at = idColIndex(_setupModel.columns) + 1;
   _setupModel.columns.splice(at, 0, 'New Column');
   _setupModel.rows.forEach(r => r.splice(at, 0, ''));
-  renderSetupEditor(_setupContainerId);
+  renderSetupEditor(_setupContainerId, { col: at });
 }
 function setupRemoveColumn(ci) {
   if (_setupModel.columns.length <= 1) { toast('A setups table needs at least one column', 'error'); return; }
   _setupModel.columns.splice(ci, 1); _setupModel.rows.forEach(r => r.splice(ci, 1)); renderSetupEditor(_setupContainerId);
 }
-function setupAddRow() { _setupModel.rows.push(_setupModel.columns.map(() => '')); renderSetupEditor(_setupContainerId); }
+function setupAddRow() {
+  _setupModel.rows.push(_setupModel.columns.map(() => ''));
+  renderSetupEditor(_setupContainerId, { r: _setupModel.rows.length - 1, c: 0 });
+}
+/** Enter behaviour: a new setup directly below row `ri`, ready to type into. */
+function setupInsertRow(ri) {
+  _setupModel.rows.splice(ri + 1, 0, _setupModel.columns.map(() => ''));
+  renderSetupEditor(_setupContainerId, { r: ri + 1, c: 0 });
+}
 function setupRemoveRow(ri) { _setupModel.rows.splice(ri, 1); renderSetupEditor(_setupContainerId); }
 
 // Read the editor model back into { columns, setups, meta } for the API.
@@ -1619,7 +1916,7 @@ async function openEditTestModal(testId) {
     <div class="modal-footer">
       <button class="btn-secondary" onclick="closeModal()">Cancel</button>
       <button class="btn-primary" onclick="saveTest('${testId}', ${isTracked})">Save Changes</button>
-    </div>`, { onOpen: () => {
+    </div>`, { wide: isTracked, onOpen: () => {
       renumberSteps('et-steps-list');
       growAllSteps('et-steps-list');
       if (isTracked) { initSetupModel(test.setupColumns, test.setups); renderSetupEditor('et-setup-editor'); }
@@ -1809,6 +2106,9 @@ async function renderTestExecute(params = {}) {
     // have started or edited them; the signer becomes the recorded performer.
     const drafts = await API.executions.drafts(versionTestId).catch(() => []);
 
+    // Name the record in the browser tab, so several open executions are told apart.
+    setPageDetail(test?.testId || '');
+
     // Remember this verification so the dashboard can offer "jump back in".
     recordRecentVerification({
       versionTestId, versionId, projectId,
@@ -1969,7 +2269,15 @@ function execHeaderHtml(test, vt) {
   return `
     <div class="exec-header">
       <div class="exec-header-top">
-        <a class="back-link" href="#" onclick="navigate('version-detail',{projectId:'${_exec.ids.projectId}',versionId:'${_exec.ids.versionId}'});return false">${ICONS.arrowL} Back to version</a>
+        <div class="breadcrumbs">
+          <a href="#/projects" onclick="navigate('projects');return false">Projects</a>
+          ${ICONS.chevR}
+          <a href="#" onclick="navigate('project-versions',{projectId:'${_exec.ids.projectId}'});return false">Versions</a>
+          ${ICONS.chevR}
+          <a href="#" onclick="navigate('version-detail',{projectId:'${_exec.ids.projectId}',versionId:'${_exec.ids.versionId}'});return false">${esc(_exec.swVersion || 'Version')}</a>
+          ${ICONS.chevR}
+          <span>${esc(test?.testId || 'Execute')}</span>
+        </div>
       </div>
       <div class="exec-header-main">
         <span class="exec-id-chip">${esc(test?.testId || '-')}</span>

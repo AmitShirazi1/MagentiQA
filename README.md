@@ -199,9 +199,12 @@ public/                 Single-page app (vanilla JS, no build step)
   img/                  Static brand assets (magentiq-logo.png - the MagentiQA wordmark, used
                         in the top bar/login card; magentiq-eye-logo.png - the PDF cover logo)
   js/api.js             Fetch wrapper for all API calls (central 401 handling)
-  js/app.js             Bootstrap, auth, History-API navigation (Back/Forward works)
-  js/ui.js              Shared UI helpers (toast, modal, badges, theming, sidebar
-                        collapse, escaping)
+  js/app.js             Bootstrap, auth, History-API navigation (Back/Forward and a
+                        hand-edited hash both work), per-page view state pushed into
+                        the URL (syncUrlParams), global search + keyboard shortcuts
+  js/ui.js              Shared UI helpers (toast, modal with focus trap/restore and
+                        Enter-to-confirm, shortcut reference, badges, sortable
+                        headers, theming, sidebar collapse, escaping)
   js/pages/*.js         One file per page: dashboard, projects, tests, trackers,
                         import, pdfArchive (Verifications Archive), approvals, audit, admin
 scripts/
@@ -568,7 +571,10 @@ The `.env` file is loaded automatically at startup (`lib/env.js`).
 - **PDF reports**: puppeteer-core driving an installed Chrome/Chromium
   (falls back to a self-contained HTML file if no browser is found)
 - **Frontend**: vanilla JS SPA with hash routing (`#/page?params`), full browser
-  Back/Forward support, and self-hosted fonts (no CDN)
+  Back/Forward support, and self-hosted fonts (no CDN). A page's filters and sort
+  are part of its hash, so any view is reloadable and shareable as a link; the
+  verifications library and the audit trail filter and sort client-side over one
+  fetch (both endpoints are unpaged)
 
 ## Roles & Authorization
 

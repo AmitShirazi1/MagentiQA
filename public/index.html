@@ -66,7 +66,10 @@
   <!-- Top bar: brand + collapse toggle, global search, account tools -->
   <header class="topbar">
     <div class="topbar-brand">
-      <img class="brand-logo-img" src="/img/magentiq-logo.png" alt="MagentiQA">
+      <a href="#/dashboard" class="brand-home" title="Go to dashboard"
+         aria-label="MagentiQA - go to dashboard" onclick="navigate('dashboard');return false">
+        <img class="brand-logo-img" src="/img/magentiq-logo.png" alt="MagentiQA">
+      </a>
       <button class="icon-btn" id="sidebar-toggle" onclick="toggleSidebar()"
               title="Collapse sidebar" aria-label="Collapse sidebar" aria-expanded="true" aria-controls="sidebar">
         <svg id="sidebar-icon-collapse" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -82,7 +85,7 @@
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
       <input type="text" id="global-search" placeholder="Search verifications, pages…"
              autocomplete="off" oninput="onGlobalSearch()" onfocus="onGlobalSearch()"
-             aria-label="Global search">
+             onkeydown="searchKey(event)" aria-label="Global search">
       <span class="kbd-hint">/</span>
       <div id="search-results" class="search-results hidden"></div>
     </div>

@@ -41,9 +41,19 @@ function toast(msg, type = 'info', duration = 3500) {
 }
 
 // ── Modal ─────────────────────────────────────────────────────────────────────
+//   opts.onOpen  called once the body is in the DOM
+//   opts.wide    roomier box for grid-shaped content (the setups editor)
+let _modalReturnFocus = null;   // element to hand focus back to on close
+
 function openModal(title, bodyHtml, opts = {}) {
+  // Remember what had focus so closing returns the user where they were, like
+  // any native dialog. Ignore body/null (nothing meaningful to go back to).
+  const active = document.activeElement;
+  _modalReturnFocus = (active && active !== document.body) ? active : null;
+
   document.getElementById('modal-title').textContent = title;
   document.getElementById('modal-body').innerHTML = bodyHtml;
+  document.getElementById('modal-box').classList.toggle('modal-wide', !!opts.wide);
   document.getElementById('modal-overlay').classList.remove('hidden');
   // Focus the first input for keyboard users
   setTimeout(() => {
@@ -54,8 +64,11 @@ function openModal(title, bodyHtml, opts = {}) {
 }
 
 function closeModal() {
-  document.getElementById('modal-overlay').classList.add('hidden');
+  const overlay = document.getElementById('modal-overlay');
+  const wasOpen = !overlay.classList.contains('hidden');
+  overlay.classList.add('hidden');
   document.getElementById('modal-body').innerHTML = '';
+  document.getElementById('modal-box').classList.remove('modal-wide');
   // A confirm dialog dismissed any other way (overlay click, ✕, Escape,
   // navigation) resolves as "cancel" - its promise must never hang.
   if (window._confirmResolve) {
@@ -63,6 +76,11 @@ function closeModal() {
     window._confirmResolve = null;
     resolve(false);
   }
+  // Hand focus back to whatever opened the dialog (only if we actually closed
+  // something, so stray Escape presses don't move the user's focus).
+  const back = _modalReturnFocus;
+  _modalReturnFocus = null;
+  if (wasOpen && back && document.contains(back)) back.focus();
 }
 
 // Close modal & popovers on Escape
@@ -70,6 +88,36 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     closeModal();
     if (typeof closePopovers === 'function') closePopovers();
+  }
+});
+
+// Standard dialog keyboard semantics for the shared modal:
+//   Tab    stays inside the dialog (wraps at both ends)
+//   Enter  triggers the primary action - but never from a textarea, where the
+//          key means "newline" or is claimed by the step / setup editors, nor
+//          from a control that handles Enter itself (button / link / select).
+// Each part needs its own #modal-box prefix - a prefix on a comma-separated list
+// binds to the first selector only, which would match the whole page.
+const MODAL_FOCUSABLE = ['input:not([disabled])', 'select:not([disabled])', 'textarea:not([disabled])',
+                         'button:not([disabled])', 'a[href]', '[tabindex]:not([tabindex="-1"])']
+  .map(sel => `#modal-box ${sel}`).join(', ');
+
+document.addEventListener('keydown', (e) => {
+  if (!e.target.closest || !e.target.closest('#modal-box')) return;
+  if (e.key === 'Tab') {
+    const items = [...document.querySelectorAll(MODAL_FOCUSABLE)]
+      .filter(el => el.offsetParent !== null || el === document.activeElement);
+    if (!items.length) return;
+    const first = items[0], last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    return;
+  }
+  if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey &&
+      !/TEXTAREA|BUTTON|A|SELECT/.test(e.target.tagName)) {
+    const footer = document.querySelector('#modal-body .modal-footer');
+    const primary = footer && [...footer.querySelectorAll('.btn-primary, .btn-danger')].pop();
+    if (primary && !primary.disabled) { e.preventDefault(); primary.click(); }
   }
 });
 
@@ -90,6 +138,47 @@ function confirmDialog(title, message, opts = {}) {
         <button class="${opts.danger === false ? 'btn-primary' : 'btn-danger'}" onclick="window._confirmResolve(true)">${esc(opts.confirmLabel || 'Confirm')}</button>
       </div>`);
   });
+}
+
+// ── Keyboard shortcut reference ───────────────────────────────────────────────
+// Opened with "?" or from the account menu, so the shortcuts below are
+// discoverable instead of hidden. Keep this list in step with the handlers in
+// app.js (global keys) and tests.js (stepKey / setupKey).
+const MOD_KEY = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl';
+
+const SHORTCUTS = [
+  ['Anywhere', [
+    [['/'], 'Focus the search box'],
+    [[`${MOD_KEY}`, 'K'], 'Focus the search box'],
+    [['?'], 'Show this shortcut list'],
+    [['Esc'], 'Close a dialog, popover or the search results'],
+  ]],
+  ['Search results', [
+    [['↑', '↓'], 'Move through the results'],
+    [['Enter'], 'Open the highlighted result'],
+    [['Esc'], 'Clear the search'],
+  ]],
+  ['Dialogs', [
+    [['Enter'], 'Confirm the dialog’s main action'],
+    [['Tab'], 'Move between the dialog’s fields'],
+  ]],
+  ['Steps & setups editors', [
+    [['Enter'], 'Add another step / setup below'],
+    [['Shift', 'Enter'], 'Insert a line break instead'],
+    [[MOD_KEY, 'Enter'], 'Add a setup column (setups editor)'],
+    [['↑', '↓', '←', '→'], 'Move between the boxes'],
+  ]],
+];
+
+function openShortcutsModal() {
+  const keys = ks => ks.map(k => `<kbd>${esc(k)}</kbd>`).join(' ');
+  openModal('Keyboard shortcuts', SHORTCUTS.map(([group, rows]) => `
+    <div class="shortcut-group">${esc(group)}</div>
+    ${rows.map(([ks, desc]) => `
+      <div class="shortcut-row">
+        <span class="shortcut-keys">${keys(ks)}</span>
+        <span class="shortcut-desc">${esc(desc)}</span>
+      </div>`).join('')}`).join(''));
 }
 
 // ── Google Drive folder picker ────────────────────────────────────────────────
@@ -610,8 +699,16 @@ function sortTable(th) {
   });
 }
 
+// Sortable header cell. By default it sorts the rendered rows in place with
+// sortTable(); pass opts.onclick to sort at the data level instead (needed when
+// the table re-renders, which would otherwise discard a DOM-level sort), plus
+// opts.dir ('asc' | 'desc' | null) to paint the current direction after a
+// re-render.
 function sortableTH(label, opts = {}) {
-  return `<th class="sortable" onclick="sortTable(this)" ${opts.attrs || ''}>${esc(label)}<span class="sort-arrow">▲</span></th>`;
+  const dir = opts.dir === 'asc' || opts.dir === 'desc' ? opts.dir : null;
+  return `<th class="sortable${dir ? ' sorted' : ''}"${dir ? ` data-dir="${dir}"` : ''}
+    onclick="${opts.onclick || 'sortTable(this)'}" ${opts.attrs || ''}
+    >${esc(label)}<span class="sort-arrow">${dir === 'desc' ? '▼' : '▲'}</span></th>`;
 }
 
 // ── Activity feed ─────────────────────────────────────────────────────────────

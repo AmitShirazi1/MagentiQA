@@ -114,16 +114,32 @@ remembered on this device. On narrow windows the sidebar stays collapsed
 automatically and the icon is hidden.
 
 The **top bar** runs across the full width of the window, above the sidebar, and
-is the same on every page. On the left it holds the MagentiQA logo and the
-collapse icon; alongside them are three tools:
+is the same on every page. On the left it holds the MagentiQA logo - click it from
+anywhere to return to the Dashboard - and the collapse icon; alongside them are
+three tools:
 
-- **Global search** - press **/** anywhere (or click the search box) to search
-  pages and verifications by title or ID; picking a verification jumps to the
-  library filtered to it.
+- **Global search** - press **/** or **Ctrl+K** (**⌘K** on a Mac) anywhere, or
+  click the search box, to search pages and verifications by title or ID. Use
+  **↑**/**↓** to move through the results and **Enter** to open the highlighted
+  one; picking a verification jumps to the library filtered to it, and **Esc**
+  clears the box. Open the empty box and it offers **Recent** - the verifications
+  you last opened on this device - so you can get back into work in one keystroke.
 - **Notifications bell** - shows pending approvals for the roles that can resolve
   them (admins and approvers).
 - **Theme toggle** - switch between light and dark; also available in the
   account menu. Your choice is remembered on this device.
+
+**Keyboard shortcuts.** Press **?** for the full list (also in the account menu →
+**Keyboard shortcuts**). Beyond the search keys above: **Esc** closes a dialog,
+popover or the search results; inside a dialog **Enter** confirms its main action
+and **Tab** cycles through its fields; the steps and setups editors add their own
+keys (see [the library](#6-the-verifications-library) and
+[Setup Trackers](#7-setup-trackers)).
+
+**Links to a view.** The address bar always describes what you are looking at,
+including the filters and sorting you applied. Reload, bookmark it, or paste it to
+a colleague and they see the same list. The browser's **Back** and **Forward**
+buttons move between pages, and editing the address by hand navigates too.
 
 ---
 
@@ -305,9 +321,8 @@ in doubt.
 
 The **Verifications** page is your reusable catalogue of test definitions,
 listed by their full tag hierarchy then alphabetically by title (untagged ones
-last), and searchable (clicking a column header re-sorts on top of that default
-order). Each definition
-has:
+last), with every column sortable and filterable (see *Sort/Filter by any column*
+below). Each definition has:
 
 - An auto **Test ID** (`VT-0001`, `VT-0002`, …) that never changes - this, and
   nothing else, is what identifies the verification.
@@ -354,10 +369,32 @@ another project; instead:
   version**). With no links left it becomes an *unlinked* verification again, and
   can be linked wherever you want. Note that unlinking discards that link's runs.
 
-Next to the search box and the **All paths** filter, the **All projects** dropdown
-narrows the list to one project (*All versions*) or to a single version - so you
-can see exactly what a given version contains without leaving the library. It
-combines with the search box and the path filter, and it survives editing a
+**Sort by any column.** Click a column heading to sort by it: first click
+ascending, second descending, third back to the default tag-hierarchy order. The
+arrow in the heading shows which way it's going.
+
+**Filter by any column.** The row of small boxes under the headings filters each
+column on its own, and they combine:
+
+| Column | How it filters |
+|--------|----------------|
+| **Test ID** | any part of the ID |
+| **Title** | any part of the title *or* description |
+| **Type** | *Standard* or *Setup-tracked* |
+| **Tags** | one tag from those in use |
+| **Project** | the project the definition belongs to |
+| **Versions** | a single version, grouped by project - so you can see exactly what a version contains without leaving the library |
+| **Steps** | a count: `5`, or a comparison like `>3` / `<=10` |
+
+Above the table, the **Search verifications** box still matches ID, title and
+description together, and **All paths** narrows to a tag path. The subtitle counts
+what you're looking at (*"12 of 218 verification definitions"*), and a **Clear
+filters** button appears whenever anything is active. Filtering is instant - no
+reloading - and your sort stays put while you type. If nothing matches, the filter
+boxes stay on screen so you can widen the search again.
+
+The whole view lives in the address bar, so a filtered, sorted list can be
+bookmarked or shared as a link, and it survives editing or deleting a
 verification.
 
 The **New Verification** (and **Duplicate**) form ends with an optional **Link to
@@ -388,7 +425,7 @@ files, preconditions or notes never resets anything.
 select all) and a toolbar appears: **Add to version** or **Remove from version**,
 or **Delete** the selected definitions. The version picker only offers versions of
 the project the selection already belongs to; if the selection spans two projects
-it says so and asks you to narrow it (the **All projects** filter makes that easy).
+it says so and asks you to narrow it (the **Project** column filter makes that easy).
 A selection of verifications that aren't linked anywhere yet can go to any version.
 Filtering or searching clears the selection.
 
@@ -406,6 +443,18 @@ On the **Setup Trackers** page you can:
   preserved in order: **Test ID** (the setup's id, e.g. `TEST-HW-001`), any extra
   columns, and **Setup Details**. Clicking **+ Column** under **Setups** adds the
   new column where extra columns belong - between **Test ID** and **Setup Details**.
+  Like the step editor, the setups table is built for the keyboard and for long
+  text: every cell **grows and wraps** to show its whole value (a paragraph of
+  setup details stays readable instead of scrolling past on one line), and the
+  dialog is widened to give the columns room. **Enter** adds a setup below the
+  current one, **Ctrl+Enter** (**⌘Enter**) adds a column and drops you on its name,
+  **Shift+Enter** puts a line break inside a cell, and the **arrow keys** move
+  between cells - left/right through the text and on into the neighbouring cell at
+  its end (or start), up/down line by line within a wrapped cell and then to the
+  same column of the setup above or below (**↑** from the first setup reaches its
+  column heading). So a whole tracker can be typed without touching the mouse; the
+  bin icons for removing a setup or column stay mouse-only, since removals can't be
+  undone.
 - The **Status** and **Tester Name** columns are different: they aren't setup
   details you fill in by hand, they're the **outcome** of running the setup - the
   pass/fail verdict and who signed it. Importing a tracker that already has these
@@ -551,7 +600,9 @@ verification you want to run.
    **test steps** fill the main column, with everything else (setup selector,
    step navigator, and side panels) in the right-hand column. The verification's
    **description** reads as a short intro under its name in the sticky header,
-   and a highlighted panel heads the main column laying out the
+   which also carries a trail - *Projects › Versions › version › Test ID* - to
+   step back up to the version or the project list.
+   A highlighted panel heads the main column laying out the
    **preconditions, configuration and files** as equal, must-know context to read
    before you start. Below it the steps are laid out in two columns - **Action**
    and **Expected result**, labelled once at the top - so you read "do this /
@@ -763,8 +814,12 @@ Released*). Records that have since been deleted are still named, marked
 **Filters.** The free-text box matches the user, the action, the record's name and
 the project / version / verification around it - so typing a version name or a
 `VT-xxxx` shows everything that touched it. The **actions** and **record types**
-dropdowns narrow further. Entries load 200 at a time, newest first - **Load older
-entries** at the bottom pages further back.
+dropdowns narrow further. While anything is active the heading counts what you're
+seeing (*"showing 34 of 200"*) and a **Clear filters** button appears; the filters
+are also kept in the address bar, so a filtered trail can be reloaded, bookmarked
+or shared as a link. Entries load 200 at a time, newest first - **Load older
+entries** at the bottom pages further back, and the active filter applies to the
+newly loaded rows too.
 
 **The detail card.** Click any row. The card opens with a plain-English line -
 *"Amit Shirazi granted the version sign-off"* - the record's name, and when it
@@ -886,14 +941,18 @@ key and the `versionTestId` values.
 
 - **I deleted something by mistake.** If you have a recent
   [backup](#17-backups--restore), restore from it. Otherwise check the
-  [Audit Trail](#14-audit-trail) to see exactly what changed and when.
+  [Audit Trail](#15-audit-trail) to see exactly what changed and when.
 - **Why didn't my import create a new verification?** A file whose title matches an
   existing one **updates** it (keeping the ID). That's intentional - re-importing
   an edited document refreshes the definition rather than duplicating it.
 - **My PDF export came out as HTML.** No headless browser was found on the server;
   the app falls back to a self-contained HTML report. Ask your admin to install
   Chrome/Chromium for true PDFs.
-- **Back/Forward buttons** work everywhere - each page has its own URL.
+- **Back/Forward buttons** work everywhere - each page has its own URL, and the
+  filters and sorting you apply are part of it, so any view can be bookmarked or
+  pasted to a colleague.
+- **Keyboard shortcuts?** Press **?** for the list, or see
+  [Getting around](#3-getting-around-the-sidebar).
 - **Who can do what?** See [Roles](#16-admin-users--roles). If a button is missing,
   your role probably doesn't allow that action.
 - **Is anything sent to the cloud?** No, unless you explicitly connect Google
