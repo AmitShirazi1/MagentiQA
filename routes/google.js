@@ -314,7 +314,8 @@ router.post('/upload-report', requireAuth, async (req, res) => {
         driveFileId: uploaded.id, driveLink: uploaded.webViewLink, driveExportedAt: new Date().toISOString(),
       });
       audit(req.user.id, 'CREATE', 'pdfArchives', archived.id, null,
-        { source: 'export', filename: archived.filename, driveFileId: uploaded.id }, req);
+        { source: 'export', filename: archived.filename, projectId: archived.projectId,
+          versionId: archived.versionId, driveFileId: uploaded.id }, req);
     } catch (err) {
       console.error('[pdfArchive] failed to archive exported report:', err.message);
     }

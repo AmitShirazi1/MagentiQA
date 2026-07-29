@@ -746,6 +746,7 @@ function feedItem(log) {
     tests: 'verification', versionTests: 'version link', versions: 'version',
     projects: 'project', executions: 'execution', approvals: 'approval',
     signatures: 'signature', evidence: 'evidence', users: 'user',
+    pdfArchives: 'archived report',
   };
   const entity = entityLabels[log.entity] || log.entity;
   return `

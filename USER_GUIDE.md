@@ -795,6 +795,11 @@ can also:
 
 The **All projects** filter narrows the list to one project at a time.
 
+Creating, exporting and deleting an archived report are all recorded in the
+[Audit trail](#15-audit-trail) - each entry named after the report's filename and
+placed under the project and version it reports on, so a report that was deleted
+can still be accounted for.
+
 ---
 
 ## 15. Audit trail
@@ -825,8 +830,9 @@ newly loaded rows too.
 *"Amit Shirazi granted the version sign-off"* - the record's name, and when it
 happened. Below that:
 
-- **Where** - the project, version, verification, setup, execution or account
-  involved. Each is a link: click to open that project, version or verification.
+- **Where** - the project, version, verification, setup, execution, account or
+  archived report involved. Each is a link: click to open that project, version,
+  verification or the Verifications Archive.
 - **Linked versions** (verifications only) - the versions the verification is
   linked to, answering "where did this import land?". These are today's links, not
   a snapshot of the moment.

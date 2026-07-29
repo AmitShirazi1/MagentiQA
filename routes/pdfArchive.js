@@ -79,7 +79,8 @@ router.post('/generate', requireAuth, async (req, res) => {
     }
 
     const row = archivePdf(report.path, { versionId, filename: report.filename, source: 'manual', createdBy: req.user.id });
-    audit(req.user.id, 'CREATE', 'pdfArchives', row.id, null, { source: 'manual', filename: row.filename }, req);
+    audit(req.user.id, 'CREATE', 'pdfArchives', row.id, null,
+      { source: 'manual', filename: row.filename, projectId: row.projectId, versionId: row.versionId }, req);
     res.status(201).json(withUploader(row));
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -108,7 +109,9 @@ router.post('/:id/export-to-drive', requireAuth, async (req, res) => {
       driveFileId: uploaded.id, driveLink: uploaded.webViewLink, driveExportedAt: new Date().toISOString(),
     });
     audit(req.user.id, 'EXPORT', 'pdfArchives', row.id, null,
-      { driveFileId: uploaded.id, driveLink: uploaded.webViewLink, cleared: cleared.moved, trashcanPath: cleared.trashcanPath }, req);
+      { filename: row.filename, projectId: row.projectId, versionId: row.versionId,
+        driveFileId: uploaded.id, driveLink: uploaded.webViewLink,
+        cleared: cleared.moved, trashcanPath: cleared.trashcanPath }, req);
 
     res.json({ ok: true, archive: withUploader(updated), cleared: cleared.moved, trashcanPath: cleared.trashcanPath });
   } catch (err) {
@@ -138,8 +141,11 @@ router.delete('/:id', requireAuth, requireRole('ADMIN', 'APPROVER'), (req, res) 
   if (absPath) { try { fs.unlinkSync(absPath); } catch { /* already gone */ } }
   db.pdfArchives.delete(row.id);
 
+  // Both the ids and the names: the ids place the entry in the tree, the names
+  // still read once the project or version itself is gone.
   audit(req.user.id, 'DELETE', 'pdfArchives', row.id,
-    { filename: row.filename, projectName: row.projectName, versionName: row.versionName }, null, req);
+    { filename: row.filename, projectId: row.projectId, projectName: row.projectName,
+      versionId: row.versionId, versionName: row.versionName }, null, req);
   res.json({ ok: true });
 });
 

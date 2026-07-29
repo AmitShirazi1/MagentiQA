@@ -312,6 +312,16 @@ function auditVerbPhrase(l) {
       return `${verb} a ${word}`;
     case 'evidence':
       return l.action === 'CREATE' ? 'attached an evidence file' : `${verb} an evidence file`;
+    case 'pdfArchives':
+      // A report enters the archive either as a side-effect of a Drive export
+      // or on its own from the archive page - only the payload says which.
+      if (l.action === 'CREATE') {
+        return snap.source === 'export'
+          ? 'archived the report it exported to Google Drive'
+          : 'added a report to the Verifications Archive';
+      }
+      if (l.action === 'EXPORT') return 'exported an archived report to Google Drive';
+      return `${verb} an ${word}`;
     case 'versions':
       // Three flows write an EXPORT: the PDF download, the same PDF to Drive,
       // and blank verification templates to Drive. Only the payload tells them apart.
@@ -478,6 +488,9 @@ function auditRefChip(ref, labelOverride) {
   else if (ref.kind === 'version' && ref.projectId) goto = version(ref.projectId, ref.id);
   else if (ref.kind === 'versionTest' && ref.projectId && ref.versionId) goto = version(ref.projectId, ref.versionId);
   else if (ref.kind === 'test' && ref.testId) goto = `auditGoto('tests',{search:'${escJs(ref.testId)}'})`;
+  else if (ref.kind === 'pdfArchive') {
+    goto = `auditGoto('verifications-archive',${ref.projectId ? `{projectId:'${escJs(ref.projectId)}'}` : '{}'})`;
+  }
 
   if (!goto) return `<span class="tag">${text}</span>`;
   return `<button type="button" class="tag link-chip" onclick="${goto}" title="Open ${esc(ref.label)}">${text}</button>`;
@@ -507,6 +520,8 @@ function auditContextHtml(log) {
     ? `${badge(c.execution.result || 'unknown')}<span class="text-muted text-sm" style="margin-left:6px">${esc(fmtDate(c.execution.executedAt))}</span>`
     : '');
   if (log.entity === 'users') add('Account', c.account ? `<span class="tag">${esc(c.account.label)}</span>${c.account.role ? ` ${badge(c.account.role)}` : ''}` : '');
+  // The report itself, as a way back into the archive it lives in.
+  if (log.entity === 'pdfArchives') add('Archived report', auditRefChip(c.subject));
 
   // Where a created or imported verification lives. Resolved now rather than
   // recorded then, so the label says so.
