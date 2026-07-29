@@ -273,7 +273,8 @@ async function renderVersionDetail(params = {}) {
           <div class="vd-setup-body hidden" id="vd-setup">${setupTextHtml(version.defaultSetup || '')}</div>
         </div>
         <div class="btn-row">
-          <button class="btn-secondary" onclick="openAddTestToVersionModal('${versionId}','${projectId}')">${ICONS.plus} Add Test</button>
+          ${isVersionFrozen(version) ? '' :
+            `<button class="btn-secondary" onclick="openAddTestToVersionModal('${versionId}','${projectId}')">${ICONS.plus} Add Test</button>`}
           <button class="btn-secondary" title="Download the PDF report (results + approvals)" onclick="downloadReportPdf('${versionId}')">${ICONS.download} Download PDF</button>
           <button class="btn-secondary" title="Export the PDF report to Google Drive" onclick="exportReportPdfToDrive('${versionId}', this)">${ICONS.upload} PDF to Drive</button>
           <button class="btn-secondary" title="Export blank verification templates (no results) to Google Drive" onclick="exportTemplatesToDrive('${versionId}', this)">${ICONS.upload} Templates to Drive</button>
@@ -285,9 +286,12 @@ async function renderVersionDetail(params = {}) {
         ${statsHtml}
         <div id="vd-filter-note" class="vd-filter-note hidden"></div>
         ${vTests.length === 0
-          ? emptyState('No tests in this version', 'Add tests from the library or import verification files.', {
-              action: { label: 'Add Test', onclick: `openAddTestToVersionModal('${versionId}','${projectId}')` },
-            })
+          ? (isVersionFrozen(version)
+            ? emptyState('No tests in this version',
+                `This version is ${esc(badgeLabel(version.status))} - its verification scope is closed, so nothing can be added to it.`)
+            : emptyState('No tests in this version', 'Add tests from the library or import verification files.', {
+                action: { label: 'Add Test', onclick: `openAddTestToVersionModal('${versionId}','${projectId}')` },
+              }))
           : testsByTag}
       </div>`;
 
@@ -578,6 +582,15 @@ async function saveVersion(projectId, versionId) {
 }
 
 async function openAddTestToVersionModal(versionId, projectId) {
+  // The button is hidden on a closed (Verified / Released / Obsolete) version, but
+  // the empty state and the URL can still reach this - say why instead of opening
+  // a picker whose every choice the server would refuse.
+  const version = await API.projects.getVersion(projectId, versionId).catch(() => null);
+  if (isVersionFrozen(version)) {
+    toast(`${version.name} is ${badgeLabel(version.status)} - its verification scope is closed. `
+      + 'Add verifications to a Draft or In Verification version.', 'error');
+    return;
+  }
   const tests = await API.tests.list();
   const linked = await API.tests.forVersion(versionId);
   const linkedIds = linked.map(vt => vt.testDefId);
@@ -612,6 +625,10 @@ async function addTestToVersion(versionId, projectId) {
   const sel = document.getElementById('add-test-select');
   const testDefId = sel?.value;
   if (!testDefId) { toast('Select a test', 'error'); return; }
+  // Read the title from the definition rather than parsing it back out of the
+  // option label (titles may themselves contain " - ").
+  const picked = await API.tests.get(testDefId).catch(() => null);
+  if (picked?.title && !await confirmSameTitleInVersion(versionId, picked.title, 'This version')) return;
   try {
     await API.tests.addToVersion(versionId, { testDefId });
     closeModal();
@@ -1041,6 +1058,8 @@ function selectionProjects(ids) {
 // Version picker (grouped by project) for bulk link / unlink. A verification
 // belongs to one project, so the picker only offers the project the selection is
 // already in - a selection spanning two projects can't be linked in one go.
+// In 'add' mode frozen versions are left out (their scope is closed); in 'remove'
+// mode they stay, since unlinking is how a mis-placed link is undone.
 async function openBulkVersionModal(mode) {
   const ids = selectedTestIds();
   if (!ids.length) { toast('Select verifications first', 'error'); return; }
@@ -1062,7 +1081,8 @@ async function openBulkVersionModal(mode) {
     if (ownerId) projects = projects.filter(p => p.id === ownerId);
     let groups = '';
     for (const p of projects) {
-      const versions = await API.projects.versions(p.id);
+      const all = await API.projects.versions(p.id);
+      const versions = mode === 'add' ? openVersions(all) : all;
       if (!versions.length) continue;
       groups += `<optgroup label="${esc(p.name)}">` +
         versions.map(v => `<option value="${v.id}">${esc(v.name)}</option>`).join('') +
@@ -1075,7 +1095,8 @@ async function openBulkVersionModal(mode) {
                   : (mode === 'add' ? "They aren't linked to any project yet - the version you pick decides which project they join." : '')}</p>
       <div class="field-group">
         <label for="bulk-version">Version <span class="label-hint">grouped by project</span></label>
-        <select id="bulk-version">${groups || '<option value="">No versions available</option>'}</select>
+        <select id="bulk-version">${groups ||
+          `<option value="">${mode === 'add' ? 'No open versions available' : 'No versions available'}</option>`}</select>
       </div>
       <div class="modal-footer">
         <button class="btn-secondary" onclick="closeModal()">Cancel</button>
@@ -1121,9 +1142,18 @@ async function submitBulkVersion(mode) {
 // pre-fill every field from an existing verification - this is how "Duplicate"
 // works: same form as a fresh create (POST → brand-new record with its own Test
 // ID), just populated so the user can tweak name/tags/steps before creating.
+//
+// A duplicate copies the *definition* only, never any recorded outcome: the copy
+// is a verification nobody has run yet. Its setups therefore start with a blank
+// Status / Tester (see the onOpen hook) - carrying the source's verdicts over
+// would show them as this version's results in the report, signed by a tester who
+// never ran the copy.
 function openNewTestModal(opts = {}) {
   const src = opts.source || null;
   const presetTracked = opts.type === 'SETUP_TRACKED' || src?.type === 'SETUP_TRACKED';
+  // Definition fields the form doesn't show (imported/API-only) - carried through
+  // a duplicate rather than silently dropped. See createTest.
+  _ntCarryFields = src ? { objective: src.objective || '', setup: src.setup || '' } : null;
   const v = {
     title:   src?.title || '',
     path:    src?.path || '',
@@ -1216,7 +1246,10 @@ function openNewTestModal(opts = {}) {
       } else {
         addStepRow('nt-steps-list');
       }
-      initSetupModel(src?.setupColumns || [], src?.setups || []);
+      // Copy the setups (their identity and details), never their recorded
+      // outcome - a duplicate has not been executed anywhere yet.
+      initSetupModel(src?.setupColumns || [],
+        (src?.setups || []).map(s => ({ ...s, status: '', testerName: '' })));
       if (presetTracked) {
         setupEnsureRow();
         renderSetupEditor('nt-setup-editor');
@@ -1226,10 +1259,17 @@ function openNewTestModal(opts = {}) {
     } });
 }
 
+// Definition fields the new/duplicate form has no inputs for (they only ever
+// arrive by import or API). Set by openNewTestModal, merged in createTest, null
+// for a fresh create.
+let _ntCarryFields = null;
+
 // A verification is identified by its Test ID (VT-0001, VT-0002, ...), which the
 // server assigns and which is unique by construction. No combination of title and
 // tags makes a new verification a duplicate of an existing one - two verifications
 // may freely share a name, a tag set, or both. All a create needs is a title.
+// Sharing a name *inside one version* is still legal but ambiguous, so it is
+// confirmed rather than blocked - see confirmSameTitleInVersion.
 function newTestCollision() {
   const title = (document.getElementById('nt-title')?.value || '').trim();
   if (!title) return { blocked: true, reason: 'Enter a title to create this verification.' };
@@ -1263,18 +1303,24 @@ let _ntLinkVersions = {};   // projectId -> [{ id, name }]
 // opts.restrictProjectId - the project the verification already belongs to. Since
 // a verification can only live in one project, that's the only project offered
 // (the server rejects the rest anyway).
+//
+// Verified / Released / Obsolete versions are left out entirely: their scope is
+// closed, so the server would refuse the link (see lib/versions.js). A project
+// whose every version is closed therefore drops out of the project dropdown too.
 async function loadNtLinkTargets(prefix = 'nt', opts = {}) {
   const projSel = document.getElementById(`${prefix}-link-project`);
   if (!projSel) return;
   try {
     const projects = await API.projects.list();
     const versionLists = await Promise.all(projects.map(p =>
-      API.projects.versions(p.id).then(vs => vs.map(v => ({ id: v.id, name: v.name }))).catch(() => [])
+      API.projects.versions(p.id)
+        .then(vs => openVersions(vs).map(v => ({ id: v.id, name: v.name })))
+        .catch(() => [])
     ));
     if (!document.getElementById(`${prefix}-link-project`)) return;   // modal closed mid-load
     _ntLinkVersions = {};
     projects.forEach((p, i) => { _ntLinkVersions[p.id] = versionLists[i]; });
-    // Only projects with at least one version can be linked to.
+    // Only projects with at least one still-open version can be linked to.
     let linkable = projects.filter(p => (_ntLinkVersions[p.id] || []).length);
     if (opts.restrictProjectId) linkable = linkable.filter(p => p.id === opts.restrictProjectId);
     projSel.innerHTML = `<option value="">Don't link to a version</option>` +
@@ -1739,6 +1785,31 @@ async function confirmSetupIdRenames(collected) {
     { confirmLabel: 'Save', danger: false });
 }
 
+// Two verifications may share a name across the library - identity is the Test ID.
+// Sharing one *inside a single version* is legal too, but ambiguous: the version
+// view and the report then list two identical titles, and a re-import of a file
+// with that title can no longer tell which one it belongs to (it matches by title
+// and tags), so it creates yet another verification instead of updating. Confirm
+// before creating that state; a network hiccup on the check must not block the
+// user, so an unreadable version list just proceeds.
+// Returns true to go ahead, false when the user backed out.
+async function confirmSameTitleInVersion(versionId, title, versionLabel) {
+  let clashes = [];
+  try {
+    const linked = await API.tests.forVersion(versionId);
+    const wanted = title.trim().toLowerCase();
+    clashes = linked.filter(vt => (vt.test?.title || '').trim().toLowerCase() === wanted);
+  } catch { return true; }
+  if (!clashes.length) return true;
+  const ids = clashes.map(vt => vt.test?.testId).filter(Boolean).join(', ');
+  return confirmDialog('Same name already in that version',
+    `${versionLabel} already has a verification named "${title}" (${ids}). ` +
+    'Both will appear under the same name in the version view and in the report - only the Test ID tells them apart.',
+    { note: 'Re-importing a file with this title into that version will no longer be able to tell the two apart, ' +
+        'and will create a third verification instead of updating one. Give this one a distinct name if it is not deliberate.',
+      confirmLabel: 'Use this name anyway', danger: false });
+}
+
 // Convert a verification between STANDARD and SETUP_TRACKED.
 async function convertTest(id, to) {
   if (to === 'STANDARD') {
@@ -1803,6 +1874,8 @@ async function createTest() {
     notes:         document.getElementById('nt-notes').value.trim(),
     steps,
     type,
+    // Fields the form has no inputs for, kept when duplicating (null otherwise).
+    ...(_ntCarryFields || {}),
   };
   if (type === 'SETUP_TRACKED') {
     const c = collectSetupData();
@@ -1814,6 +1887,8 @@ async function createTest() {
 
   // Optional: link the new verification straight into a chosen version.
   const linkVersionId = document.getElementById('nt-link-version')?.value || '';
+  const linkVersionName = document.getElementById('nt-link-version')?.selectedOptions?.[0]?.textContent || 'that version';
+  if (linkVersionId && !await confirmSameTitleInVersion(linkVersionId, title, linkVersionName)) return;
 
   try {
     const created = await API.tests.create(payload);

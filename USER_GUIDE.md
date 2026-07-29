@@ -290,7 +290,8 @@ the report's setup page, so you can structure a longer setup into labelled
 sections. Every other line is shown exactly as typed.
 
 From a version you can also:
-- **Add verifications** to the version (from the library).
+- **Add verifications** to the version (from the library). The button is absent on a
+  frozen version - see below.
 - **Download the PDF report**, **export the report to Drive**, or **export blank
   templates to Drive** - three separate buttons (see [Reports & exports](#13-reports--exports)).
 - **Execute** a verification - the button's label tracks its status: **Execute**
@@ -310,6 +311,31 @@ From a version you can also:
 - **Edit version** - rename the version, set its workflow status, and edit the
   **Default Setup** text. (Renaming a version also renames its PDF report file,
   which is named after the project and version.)
+
+### Frozen versions
+
+A version's workflow status decides whether its **scope** - which verifications it
+covers - can still change. **Draft** and **In Verification** versions are open.
+Once a version is **Verified**, **Released** or **Obsolete** it is a closed record,
+and MagentiQA stops anything being *added* to it:
+
+- The version page has no **Add Test** button.
+- The version doesn't appear in any **Link to version** picker (New, Duplicate and
+  Edit verification, the bulk **Add to version** action, and the import pages), and
+  a project whose every version is closed drops out of those pickers entirely.
+- An import can't target it either; it is refused with an explanation.
+
+The reason is traceability: the report that was approved lists exactly the
+verifications the version had at sign-off, so a version that quietly grew a
+verification afterwards would no longer match its own approved report - or the
+copy kept in the [Verifications Archive](#14-verifications-archive).
+
+**Removing** is still allowed: **Unlink** and **Delete** work on a frozen version,
+because that is the only way to undo a link that landed in the wrong version. And
+editing a verification's steps never resets a frozen version's signed results (see
+[the library](#6-the-verifications-library)). If a closed version genuinely needs
+more verifications, either put it back to **In Verification** via **Edit version**,
+or create a new version - the new one inherits the whole list.
 
 Deleting a project (ADMIN only) cascades to its versions and their executions -
 this is logged in the audit trail. Make a [backup](#17-backups--restore) first if
@@ -344,8 +370,11 @@ Click a verification to **View** its full content, or use the row's **Edit**,
 **Duplicate** and **Delete** buttons. **Duplicate** opens the same form as **New
 Verification** but pre-filled with everything from the original (title, tags,
 steps, setups, and the rest) - change whatever you like (usually the name) and
-create it as a brand-new definition with its own ID. You can also create
-verifications from scratch, or [import](#8-importing-verifications) them in bulk.
+create it as a brand-new definition with its own ID. A duplicate copies the
+*content* only, never any result: for a setup-tracked verification the setups come
+across with their details but with an empty **Status** and **Tester Name**, because
+the copy hasn't been performed anywhere yet. You can also create verifications from
+scratch, or [import](#8-importing-verifications) them in bulk.
 
 Two columns show where each definition is actually used. **Project** is the single
 project it belongs to, and **Versions** lists that project's versions it's linked
@@ -406,18 +435,27 @@ form carries the same picker for adding the verification to a *further* version 
 the project it already belongs to (it stays in the versions it's already in, and
 picking one it already belongs to changes nothing).
 
+The pickers only offer versions that are still **open** (Draft or In Verification).
+A version that has been Verified, Released or made Obsolete is a closed record, so
+nothing can be added to it - see [Frozen versions](#frozen-versions).
+
 Because the Test ID is the identity, two verifications may share a title, a set of
 tags, or both - creating one needs nothing but a title. **Duplicate** therefore
 always gives you a genuinely separate verification with its own Test ID, even if
-you change nothing on the form.
+you change nothing on the form. If the version you're linking to *already* has a
+verification with that name, MagentiQA points out the clash (naming both Test IDs)
+and lets you confirm or rename: two identically named verifications in one version
+read ambiguously in the version view and in the report, and a later re-import of a
+file with that title can no longer tell which one it belongs to - it would create a
+third verification instead of updating one.
 
 Editing a definition updates it everywhere it's used. Because a change to the
 **steps or expected results** can invalidate runs already signed off, saving such
 an edit **automatically resets
 that verification to Not Started** in every version that is still open (Draft or
 In Verification), clearing its executions there so it must be re-run; editing a
-single **setup's** details resets only that setup. Versions that have been
-**Verified, Released or made Obsolete are frozen** - their signed results are left
+single **setup's** details resets only that setup.
+[Frozen versions](#frozen-versions) are never touched - their signed results stand
 exactly as they were. Editing only the title, tags, description, configuration,
 files, preconditions or notes never resets anything.
 
@@ -511,6 +549,12 @@ history. Everything else arrives as a **new verification with a new Test ID** -
 importing into a different project never touches a same-named verification
 belonging to another project, and importing without picking a version always
 creates.
+
+The target list holds only **open** versions: a Verified, Released or Obsolete
+version can't be imported into (see [Frozen versions](#frozen-versions)). Note also
+that if a version already contains two verifications with the same title, an import
+of that title can't tell them apart and creates a third one instead of updating -
+which is why MagentiQA warns before you put two identical names in one version.
 
 **Setup trackers (`.xlsx`):** a tracker is linked to its verification by file name
 in the same folder - `hardware setup.docx` ↔ `hardware setup test tracker.xlsx`.
@@ -689,8 +733,11 @@ version was verified by all the verifications in its report.
   created **automatically** once the version reaches **100% coverage** - every
   execution **unit** has a terminal verdict (Passed, Failed or N/A), which for a
   setup-tracked verification means *every one of its setups*. A version has at most
-  one open request; if coverage later drops (including when a fresh in-progress
-  draft reopens a unit), an *auto*-request is withdrawn (a manual one is kept).
+  one open request; if coverage later drops, an *auto*-request is withdrawn (a manual
+  one is kept). Coverage is re-checked after anything that can move it - signing or
+  resetting a run, a fresh in-progress draft reopening a unit, and **adding or
+  removing a verification** - so a pending request always reflects the version's
+  current scope, never the one it had when the request was raised.
 - **Resolving:** the request appears on the **Approvals** page (and, for admins
   and approvers, in the dashboard work queue and the notification bell). An
   **ADMIN** or **APPROVER** can **Approve** or **Reject** (optionally with a

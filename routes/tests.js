@@ -7,6 +7,7 @@ const { saveSetups } = require('../lib/setups');
 const { setupRollup, effectiveStatus, versionTestUnits } = require('../lib/rollup');
 const { deleteVersionTestCascade, resetVersionTestExecutions, resetSetupUnitExecutions, removeFiles } = require('../lib/cascade');
 const { autoRequestIfComplete } = require('../lib/approvals');
+const { FROZEN_VERSION_STATES, isFrozenVersion, frozenVersionError } = require('../lib/versions');
 const { v4: uuidv4 } = require('uuid');
 
 // ── Setup-tracking helpers ─────────────────────────────────────────────────────
@@ -174,10 +175,10 @@ router.post('/', requireAuth, (req, res) => {
 const TEST_WRITABLE = ['title', 'path', 'description', 'objective', 'preconditions',
                        'setup', 'configuration', 'files', 'notes', 'sourceFile'];
 
-// Versions in these workflow states are frozen: a definition edit never disturbs
-// their recorded (signed) executions. Everything else (Draft / In Verification)
-// is still open and gets auto-reset when the edit invalidates prior runs.
-const FROZEN_VERSION_STATES = new Set(['VERIFIED', 'RELEASED', 'OBSOLETE']);
+// Versions in the frozen workflow states (lib/versions.js) are closed records: a
+// definition edit never disturbs their recorded (signed) executions. Everything
+// else (Draft / In Verification) is still open and gets auto-reset when the edit
+// invalidates prior runs.
 
 // Canonical, key-order-independent serialisation of a setup's descriptive data,
 // for detecting whether a specific setup's details actually changed.
@@ -304,6 +305,7 @@ router.delete('/:id', requireAuth, requireRole('ADMIN', 'APPROVER', 'QA_ENGINEER
   const before = db.tests.findById(req.params.id);
   if (!before) return res.status(404).json({ error: 'Not found' });
   const files = [];
+  const affectedVersions = [...new Set(db.versionTests.findAll({ testDefId: req.params.id }).map(vt => vt.versionId))];
   db.transaction(() => {
     // Unlink from every version (and drop those runs) so no ghost version-test
     // rows are left pointing at a now-deleted definition.
@@ -314,6 +316,8 @@ router.delete('/:id', requireAuth, requireRole('ADMIN', 'APPROVER', 'QA_ENGINEER
   });
   removeFiles(files);   // only after the transaction committed
   audit(req.user.id, 'DELETE', 'tests', req.params.id, before, null, req);
+  // Every version it was linked to just lost a unit - re-evaluate their sign-offs.
+  for (const vId of affectedVersions) autoRequestIfComplete(vId, req.user.id, req);
   res.json({ ok: true });
 });
 
@@ -445,6 +449,10 @@ router.post('/version/:versionId', requireAuth, (req, res) => {
   if (!version) return res.status(404).json({ error: 'Version not found' });
   if (!db.tests.findById(testDefId)) return res.status(404).json({ error: 'Test not found' });
 
+  // A Verified / Released / Obsolete version is a closed record - its scope must
+  // not grow after sign-off, or the version no longer matches its approved report.
+  if (isFrozenVersion(version)) return res.status(409).json({ error: frozenVersionError(version) });
+
   // A verification belongs to exactly one project - it may span several of that
   // project's versions, but never two projects. Refuse the second project rather
   // than let the library grow links nobody can interpret.
@@ -468,6 +476,10 @@ router.post('/version/:versionId', requireAuth, (req, res) => {
     assignedTo: assignedTo || null,
   });
   audit(req.user.id, 'CREATE', 'versionTests', vt.id, null, vt, req);
+  // The version just gained an uncovered unit, so it is no longer at 100% - an
+  // auto-requested sign-off must be withdrawn rather than left pending against a
+  // scope that has grown since it was raised.
+  autoRequestIfComplete(req.params.versionId, req.user.id, req);
   res.status(201).json(vt);
 });
 
@@ -520,6 +532,9 @@ router.delete('/version/:versionId/:vtId', requireAuth, requireRole('ADMIN', 'AP
   db.transaction(() => deleteVersionTestCascade(req.params.vtId, files));
   removeFiles(files);   // only after the transaction committed
   audit(req.user.id, 'DELETE', 'versionTests', req.params.vtId, before, null, req);
+  // Coverage just changed in the other direction: dropping the last uncovered
+  // verification completes the version, so re-evaluate its auto sign-off.
+  autoRequestIfComplete(before.versionId, req.user.id, req);
   res.json({ ok: true });
 });
 

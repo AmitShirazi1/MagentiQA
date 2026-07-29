@@ -13,6 +13,8 @@ const { parseMarkdownTest } = require('../lib/parsers/markdown');
 const { parseXlsxTracker } = require('../lib/parsers/xlsx');
 const { isXlsxFile, trackerBaseName, docBaseName, dirOf } = require('../lib/parsers/tracker-link');
 const { effectiveStatus, versionUnitStats } = require('../lib/rollup');
+const { autoRequestIfComplete } = require('../lib/approvals');
+const { isFrozenVersion, frozenVersionError } = require('../lib/versions');
 const { sign } = require('../lib/signature');
 const { saveSetups } = require('../lib/setups');
 const { generateVersionReport } = require('../lib/pdf');
@@ -317,17 +319,29 @@ function persistParsedTest(parsed, versionId, req) {
   return { test, wasUpdated: !!existing };
 }
 
+// The version an import may target: it must exist, and it must still be open -
+// importing into a Verified / Released / Obsolete version would grow the scope of
+// an already-signed record. Returns null when the target is fine, or the response
+// the caller must return instead.
+function importTargetProblem(versionId, res) {
+  if (!versionId) return null;
+  const version = db.versions.findById(versionId);
+  if (!version) return res.status(400).json({ error: 'Target version not found' });
+  if (isFrozenVersion(version)) return res.status(409).json({ error: frozenVersionError(version) });
+  return null;
+}
+
 // POST /api/import/save - save one parsed test to DB
 router.post('/import/save', requireAuth, async (req, res) => {
   const { parsed, versionId } = req.body;
   if (!parsed) return res.status(400).json({ error: 'parsed data required' });
-  if (versionId && !db.versions.findById(versionId)) {
-    return res.status(400).json({ error: 'Target version not found' });
-  }
+  if (importTargetProblem(versionId, res)) return;
 
   try {
     const { test, wasUpdated } = persistParsedTest(parsed, versionId, req);
     const steps = db.steps.query({ filter: { testId: test.id }, sortBy: 'order', sortDir: 'asc' });
+    // An import that added a verification to the version changed its coverage.
+    if (versionId) autoRequestIfComplete(versionId, req.user.id, req);
     res.status(201).json({ test: { ...test, steps }, wasUpdated });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -338,9 +352,7 @@ router.post('/import/save', requireAuth, async (req, res) => {
 router.post('/import/save-batch', requireAuth, async (req, res) => {
   const { items, versionId } = req.body; // items = array of parsed objects
   if (!Array.isArray(items)) return res.status(400).json({ error: 'items array required' });
-  if (versionId && !db.versions.findById(versionId)) {
-    return res.status(400).json({ error: 'Target version not found' });
-  }
+  if (importTargetProblem(versionId, res)) return;
 
   const saved = [];
   for (const parsed of items) {
@@ -351,6 +363,8 @@ router.post('/import/save-batch', requireAuth, async (req, res) => {
       saved.push({ title: parsed?.title, error: err.message });
     }
   }
+  // Re-evaluate once for the whole batch, not per item.
+  if (versionId) autoRequestIfComplete(versionId, req.user.id, req);
 
   res.json({ ok: true, saved });
 });

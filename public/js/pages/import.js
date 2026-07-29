@@ -5,8 +5,11 @@ async function renderImport(params = {}) {
   let allVersions = [];
   try {
     const projects = await API.projects.list();
+    // Only versions that can still take a verification: importing into a Verified /
+    // Released / Obsolete version would grow the scope of a signed record, and the
+    // server refuses it (lib/versions.js).
     const versionLists = await Promise.all(projects.map(p =>
-      API.projects.versions(p.id).then(vs => vs.map(v => ({ ...v, projectName: p.name }))).catch(() => [])
+      API.projects.versions(p.id).then(vs => openVersions(vs).map(v => ({ ...v, projectName: p.name }))).catch(() => [])
     ));
     allVersions = versionLists.flat();
   } catch (err) {

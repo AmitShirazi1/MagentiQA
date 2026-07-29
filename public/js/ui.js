@@ -374,20 +374,44 @@ function initSidebar() {
 }
 
 // ── Status badge ──────────────────────────────────────────────────────────────
+const STATUS_LABELS = {
+  passed: 'Passed', partial: 'Partial', failed: 'Failed', in_progress: 'In Progress',
+  not_started: 'Not Started', blocked: 'Blocked', not_applicable: 'N/A', 'n_a': 'N/A',
+  not_tested: 'Not Tested',
+  approved: 'Approved', in_review: 'In Review', draft: 'Draft',
+  pending: 'Pending', rejected: 'Rejected', obsolete: 'Obsolete', archived: 'Archived',
+  released: 'Released', verified: 'Verified', in_verification: 'In Verification',
+  pass: 'Pass', fail: 'Fail', skip: 'Skip',
+  admin: 'Admin', qa_engineer: 'QA Engineer', approver: 'Approver',
+  active: 'Active', inactive: 'Inactive', automated: 'Automated',
+};
+
+/** The human label behind a status code ("RELEASED" → "Released"), for prose. */
+function badgeLabel(status) {
+  return STATUS_LABELS[(status || '').toLowerCase().replace(/[\s/]/g, '_')] || status || '';
+}
+
 function badge(status) {
   const s = (status || 'unknown').toLowerCase().replace(/[\s/]/g, '_');
-  const labels = {
-    passed: 'Passed', partial: 'Partial', failed: 'Failed', in_progress: 'In Progress',
-    not_started: 'Not Started', blocked: 'Blocked', not_applicable: 'N/A', 'n_a': 'N/A',
-    not_tested: 'Not Tested',
-    approved: 'Approved', in_review: 'In Review', draft: 'Draft',
-    pending: 'Pending', rejected: 'Rejected', obsolete: 'Obsolete', archived: 'Archived',
-    released: 'Released', verified: 'Verified', in_verification: 'In Verification',
-    pass: 'Pass', fail: 'Fail', skip: 'Skip',
-    admin: 'Admin', qa_engineer: 'QA Engineer', approver: 'Approver',
-    active: 'Active', inactive: 'Inactive', automated: 'Automated',
-  };
-  return `<span class="badge badge-${s}">${labels[s] || esc(status)}</span>`;
+  return `<span class="badge badge-${s}">${STATUS_LABELS[s] || esc(status)}</span>`;
+}
+
+// ── Version workflow state ────────────────────────────────────────────────────
+// Mirrors lib/versions.js: a Verified / Released / Obsolete version is a closed
+// record, so nothing may be *added* to it - the server refuses the link with a
+// 409, and the UI keeps such versions out of every "link to version" picker and
+// hides the version view's Add button. Removing a verification stays allowed:
+// that is how a link added to the wrong version is undone.
+const FROZEN_VERSION_STATES = ['VERIFIED', 'RELEASED', 'OBSOLETE'];
+
+/** True when this version's verification scope is closed. */
+function isVersionFrozen(version) {
+  return !!version && FROZEN_VERSION_STATES.includes(version.status);
+}
+
+/** Versions that can still take a new verification. */
+function openVersions(versions) {
+  return (versions || []).filter(v => !isVersionFrozen(v));
 }
 
 // ── Project / Versions cells ──────────────────────────────────────────────────
