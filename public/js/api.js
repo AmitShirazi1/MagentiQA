@@ -143,6 +143,15 @@ const API = {
     uploadReport: (vid, folder)  => API.post('/google/upload-report', { versionId: vid, folder }),     // (B) PDF report → Drive
     exportVersion:(vid, folder)  => API.post('/google/export-version', { versionId: vid, folder }),    // (C) blank templates → Drive
   },
+
+  // Drive Archive: permanent history of every generated/exported PDF report
+  pdfArchive: {
+    list:          (params = {}) => API.get('/pdf-archive' + toQuery(params)),
+    generate:      (versionId)   => API.post('/pdf-archive/generate', { versionId }),
+    exportToDrive: (id, folder)  => API.post(`/pdf-archive/${id}/export-to-drive`, { folder }),
+    downloadUrl:   (id)          => `/api/pdf-archive/${id}/download`,
+    delete:        (id)          => API.delete(`/pdf-archive/${id}`),
+  },
 };
 
 function toQuery(params) {

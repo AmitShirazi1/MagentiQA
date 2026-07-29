@@ -71,6 +71,7 @@ async function clearDestination(folderId) {
 
 const IMPORT_DIR = path.join(__dirname, '..', 'storage', 'imports');
 const { generateVersionReport } = require('../lib/pdf');
+const { archivePdf } = require('../lib/pdfArchive');
 const { audit } = require('../lib/audit');
 const { requireAuth } = require('../lib/auth');
 
@@ -302,6 +303,21 @@ router.post('/upload-report', requireAuth, async (req, res) => {
     audit(req.user.id, 'EXPORT', 'versions', versionId, null,
       { driveFileId: uploaded.id, driveLink: uploaded.webViewLink,
         cleared: cleared.moved, trashcanPath: cleared.trashcanPath }, req);
+
+    // Keep a permanent copy in the Drive Archive - storage/pdfs/ overwrites this
+    // same file on the next export, so without this the history is lost the
+    // moment someone re-exports. Best-effort: the Drive export already
+    // succeeded, so a local archiving failure must not fail the request.
+    try {
+      const archived = archivePdf(report.path, {
+        versionId, filename: report.filename, source: 'export', createdBy: req.user.id,
+        driveFileId: uploaded.id, driveLink: uploaded.webViewLink, driveExportedAt: new Date().toISOString(),
+      });
+      audit(req.user.id, 'CREATE', 'pdfArchives', archived.id, null,
+        { source: 'export', filename: archived.filename, driveFileId: uploaded.id }, req);
+    } catch (err) {
+      console.error('[pdfArchive] failed to archive exported report:', err.message);
+    }
 
     res.json({ ok: true, file: uploaded, cleared: cleared.moved, trashcanPath: cleared.trashcanPath });
   } catch (err) {

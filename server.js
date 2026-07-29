@@ -13,6 +13,7 @@ const dirs = [
   'data',
   'storage/evidence',
   'storage/pdfs',
+  'storage/pdf-archive',
   'storage/imports',
 ];
 for (const d of dirs) {
@@ -91,6 +92,7 @@ app.use('/api/projects',    require('./routes/projects'));
 app.use('/api/tests',       require('./routes/tests'));
 app.use('/api/executions',  require('./routes/executions'));
 app.use('/api/google',      require('./routes/google'));
+app.use('/api/pdf-archive', require('./routes/pdfArchive'));
 app.use('/api',             require('./routes/misc'));
 
 // ── SPA fallback - serve index.html for any non-API route ─────────────────

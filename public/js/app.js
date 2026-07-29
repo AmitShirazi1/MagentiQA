@@ -147,7 +147,7 @@ async function logout() {
 // All navigable pages. 'project-versions' renders into the projects page element.
 const PAGES = new Set([
   'dashboard', 'projects', 'project-versions', 'tests', 'trackers', 'import',
-  'approvals', 'audit', 'admin', 'version-detail', 'test-execute',
+  'drive-archive', 'approvals', 'audit', 'admin', 'version-detail', 'test-execute',
 ]);
 
 // Per-screen browser-tab titles, so each page is distinguishable in the tab bar
@@ -159,6 +159,7 @@ const PAGE_TITLES = {
   tests:              'Verifications Library',
   trackers:           'Setup Trackers',
   import:             'Import',
+  'drive-archive':    'Drive Archive',
   approvals:          'Approvals',
   audit:              'Audit Trail',
   admin:              'Administration',
@@ -227,6 +228,7 @@ function navigate(page, params = {}, push = true) {
     case 'tests':            renderTests(params);     break;
     case 'trackers':         renderTrackers(params);  break;
     case 'import':           renderImport(params);    break;
+    case 'drive-archive':    renderDriveArchive(params); break;
     case 'approvals':        renderApprovals(params); break;
     case 'audit':            renderAudit(params);     break;
     case 'admin':            renderAdmin(params);     break;
@@ -381,6 +383,7 @@ const SEARCH_PAGES = [
   { label: 'Verifications Library', page: 'tests' },
   { label: 'Setup Trackers', page: 'trackers' },
   { label: 'Import Verifications', page: 'import' },
+  { label: 'Drive Archive', page: 'drive-archive' },
   { label: 'Approvals', page: 'approvals' },
   { label: 'Audit Trail', page: 'audit' },
   { label: 'Admin', page: 'admin' },

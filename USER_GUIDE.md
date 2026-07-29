@@ -25,11 +25,12 @@ If you are setting the server up rather than using it, start with the
 11. [Evidence](#11-evidence)
 12. [Approvals](#12-approvals)
 13. [Reports & exports](#13-reports--exports)
-14. [Audit trail](#14-audit-trail)
-15. [Admin: users & roles](#15-admin-users--roles)
-16. [Backups & restore](#16-backups--restore)
-17. [CI/CD integration](#17-cicd-integration)
-18. [Tips & FAQ](#18-tips--faq)
+14. [Drive Archive](#14-drive-archive)
+15. [Audit trail](#15-audit-trail)
+16. [Admin: users & roles](#16-admin-users--roles)
+17. [Backups & restore](#17-backups--restore)
+18. [CI/CD integration](#18-cicd-integration)
+19. [Tips & FAQ](#19-tips--faq)
 
 ---
 
@@ -78,7 +79,7 @@ and no port number. (On the PC that hosts the app you can also use
   this password in a real deployment, via the account menu → **Change password**).
 - To add yourself, ask an admin to **invite** you. You'll receive a one-time link;
   open it, set a password (at least 8 characters), and you're signed straight in.
-  See [Users & roles](#15-admin-users--roles).
+  See [Users & roles](#16-admin-users--roles).
 - Forgot your password? An admin can reset it for you.
 
 Your login persists across server restarts, and the browser **Back/Forward**
@@ -101,6 +102,7 @@ The left sidebar is your main navigation:
 | **Verifications** | The library of all test definitions |
 | **Setup Trackers** | Verifications that track multiple setups/conditions |
 | **Import** | Bring in verifications from files or Google Drive |
+| **Drive Archive** | Permanent history of every PDF report generated or sent to Drive |
 | **Approvals** | Review and approve/reject verification results |
 | **Audit Trail** | The immutable history of every action |
 | **Admin** | Users, data export, integrations, **backups** (administrators only - hidden for other roles) |
@@ -294,7 +296,7 @@ From a version you can also:
   which is named after the project and version.)
 
 Deleting a project (ADMIN only) cascades to its versions and their executions -
-this is logged in the audit trail. Make a [backup](#16-backups--restore) first if
+this is logged in the audit trail. Make a [backup](#17-backups--restore) first if
 in doubt.
 
 ---
@@ -696,9 +698,53 @@ Failed → Partially Passed → Passed**; **Not Started**, **In Progress** and
   page toolbar (also on the Admin page under **Data Export**) downloads the
   entire verification library as JSON for backup or external processing.
 
+Every report you send with **(B) Export PDF to Drive** is also kept permanently
+in the [Drive Archive](#14-drive-archive) - so replacing a Drive folder's
+contents on the next export never means losing the report that used to be there.
+
 ---
 
-## 14. Audit trail
+## 14. Drive Archive
+
+Every PDF report the app produces would otherwise be **ephemeral** - each
+version's *Download PDF* / *Export PDF to Drive* buttons regenerate and
+overwrite the same file, so nothing keeps track of what was actually sent out
+last month. The **Drive Archive** page is that permanent record: every report
+ever generated or exported, ordered by **project, version and date**, kept
+until someone deliberately removes it.
+
+An entry lands in the archive one of two ways:
+
+- **Automatically** - every time you use **(B) Export PDF to Drive** on a
+  version (see [Reports & exports](#13-reports--exports)), the report that gets
+  uploaded is copied into the archive as well.
+- **Manually** - the **Create PDF** button on the Drive Archive page itself.
+  Pick a **project** then a **version**, and it generates that version's report
+  and adds it straight to the archive **without** sending anything to Drive.
+
+Each row shows the project, version, filename, date, whether it's currently
+linked to a live file on Drive, its size, and who created it. Tick the checkbox
+on one or more rows (or the header checkbox to select all) to act on several at
+once; a toolbar with **Delete** appears once something is selected. Per row you
+can also:
+
+- **Download** the report straight to your computer.
+- **Export to Drive** - upload that specific report to your configured Drive
+  export folder, even an older one you generated a while back. Like every other
+  Drive export, this **replaces** the destination folder's current contents,
+  moving them to the `MagentiQA trashcan` first (see
+  [Google Drive sync](#9-google-drive-sync-optional)) - use it when you want an
+  older archived report to become the one currently sitting on Drive.
+- **Delete** the entry, removing it from the archive for good. This action is
+  restricted to **Administrators** and **Approvers** - unlike creating or
+  exporting a report, which any signed-in user can do - since the archive is
+  meant to be a durable compliance record.
+
+The **All projects** filter narrows the list to one project at a time.
+
+---
+
+## 15. Audit trail
 
 The **Audit Trail** page is an immutable, searchable log of every
 verification-relevant event: `CREATE`, `UPDATE`, `DELETE`, `RESET`, `EXECUTE`,
@@ -737,7 +783,7 @@ happened. Below that:
 
 ---
 
-## 15. Admin: users & roles
+## 16. Admin: users & roles
 
 The **Admin** page is for administrators only (its sidebar entry is hidden for
 other roles). It shows:
@@ -748,7 +794,7 @@ other roles). It shows:
 - **Pending invites** (appears when any are outstanding) - copy an invite link again,
   or revoke it.
 - **Data Export** and **CI/CD** integration info.
-- **Backup & Restore** (ADMIN only) - see [next section](#16-backups--restore).
+- **Backup & Restore** (ADMIN only) - see [next section](#17-backups--restore).
 
 **Inviting a user (ADMIN).** Click **Invite user**, enter their name, username, and
 role, and create the invite. You'll get a single-use link (valid 7 days) - copy it
@@ -774,7 +820,7 @@ in the **Audit Trail**.
 
 ---
 
-## 16. Backups & restore
+## 17. Backups & restore
 
 A **backup** is a single timestamped **zip image** of the whole application -
 database, all uploaded files, and the full application code - so you can recover
@@ -808,7 +854,7 @@ with `npm run backup`.
 
 ---
 
-## 17. CI/CD integration
+## 18. CI/CD integration
 
 Automated pipelines (Jenkins, GitHub Actions, etc.) can push results directly:
 
@@ -834,10 +880,10 @@ key and the `versionTestId` values.
 
 ---
 
-## 18. Tips & FAQ
+## 19. Tips & FAQ
 
 - **I deleted something by mistake.** If you have a recent
-  [backup](#16-backups--restore), restore from it. Otherwise check the
+  [backup](#17-backups--restore), restore from it. Otherwise check the
   [Audit Trail](#14-audit-trail) to see exactly what changed and when.
 - **Why didn't my import create a new verification?** A file whose title matches an
   existing one **updates** it (keeping the ID). That's intentional - re-importing
@@ -846,7 +892,7 @@ key and the `versionTestId` values.
   the app falls back to a self-contained HTML report. Ask your admin to install
   Chrome/Chromium for true PDFs.
 - **Back/Forward buttons** work everywhere - each page has its own URL.
-- **Who can do what?** See [Roles](#15-admin-users--roles). If a button is missing,
+- **Who can do what?** See [Roles](#16-admin-users--roles). If a button is missing,
   your role probably doesn't allow that action.
 - **Is anything sent to the cloud?** No, unless you explicitly connect Google
   Drive. All data stays in the local SQLite database and the `storage/` folder,
