@@ -207,8 +207,12 @@ public/                 Single-page app (vanilla JS, no build step)
   js/ui.js              Shared UI helpers (toast, modal with focus trap/restore and
                         Enter-to-confirm, shortcut reference, badges, sortable
                         headers, theming, sidebar collapse, escaping)
-  js/pages/*.js         One file per page: dashboard, projects, tests, trackers,
-                        import, pdfArchive (Verifications Archive), approvals, audit, admin
+  js/textdiff.js        Dependency-free sequence + word diff: aligns two lists by
+                        content (LCS anchors, then similarity, then moves) and
+                        highlights what changed inside a value. Pure, no DOM
+  js/pages/*.js         One file per page: dashboard, projects, tests, compare,
+                        trackers, import, pdfArchive (Verifications Archive),
+                        approvals, audit, admin
 scripts/
   seed.js               Demo user + CI service account + sample project/version
   backup.js             CLI wrapper around lib/backup.js (npm run backup)
@@ -312,8 +316,10 @@ All routes are under `/api` and require a session cookie (log in first), except
 
 ### Auto-reset on definition edit
 
-Editing a verification in the Library can invalidate runs already recorded against
-it, so `PUT /tests/:id` reconciles the affected versions automatically:
+Editing a verification can invalidate runs already recorded against it, so
+`PUT /tests/:id` reconciles the affected versions automatically. Two screens write
+through that one endpoint - the Library's Edit dialog and the **Compare** screen -
+so both behave identically here:
 
 - **Steps or expected results changed** → the verification is reset to
   `NOT_STARTED` in every **open** version that links it (its executions,
@@ -329,6 +335,23 @@ Frozen versions (below) are never touched: their signed history stands as the
 immutable record of what was verified. Only `DRAFT` and `IN_VERIFICATION` versions
 are reset. Each reset is written to the audit trail as a `RESET` on the
 version-test.
+
+The response carries `autoReset: {versions, verifications}` so the UI can report
+what it cost. The Compare screen goes further and predicts it *before* writing: it
+mirrors the server's own `stepsDiffer`/`canonData` checks, names the exact
+non-frozen versions whose runs are about to be deleted, and also warns when a
+setup's Test ID is disappearing - `saveSetups` rebuilds setup rows keyed on that
+ID, so a renamed one silently drops its recorded runs out of the coverage rollup.
+It sends `steps`/`setups` only when they actually changed, so an edit to a title
+never triggers a reset.
+
+### Comparing two verifications
+
+The **Compare** screen (`public/js/pages/compare.js`, `#/compare?left=&right=`)
+puts two verification definitions side by side and lets both be edited in place.
+It adds **no endpoint**: it reads with `GET /tests/:id` and writes with
+`PUT /tests/:id`, so a save from Compare is audited exactly like a save from the
+Library. Alignment is computed client-side by `public/js/textdiff.js`.
 
 ### Frozen versions
 

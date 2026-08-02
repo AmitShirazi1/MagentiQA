@@ -2156,3 +2156,205 @@ kbd {
   .preexec-row { flex-direction: column; gap: 4px; }
   .preexec-label { width: auto; }
 }
+
+/* ── Compare verifications ─────────────────────────────────────────────────── */
+/* Two verification definitions side by side, both editable. Every diff unit is
+   ONE row spanning both panes, so aligned content is always level and scrolling
+   stays in sync without any scroll plumbing. Difference tone is a left accent
+   bar plus a whisper tint - never a fill strong enough to fight the editable
+   fields sitting inside it. */
+
+.cmp-toolbar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.cmp-toggle { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-secondary); cursor: pointer; }
+.cmp-toggle input { width: auto; }
+.cmp-jump { display: flex; align-items: center; gap: 4px; }
+.cmp-jump .icon-btn:first-child svg { transform: rotate(-90deg); }
+.cmp-jump .icon-btn:last-child  svg { transform: rotate(90deg); }
+.cmp-vs { color: var(--text-muted); margin: 0 6px; }
+
+/* The one grid every section lines up against: label · left · gutter · right. */
+.cmp-root { display: flex; flex-direction: column; gap: 22px; }
+.cmp-panehead,
+.cmp-row,
+.cmp-steps { display: grid; grid-template-columns: 132px minmax(0, 1fr) 56px minmax(0, 1fr); gap: 10px; }
+
+.cmp-panehead {
+  position: sticky; top: 0; z-index: 3;
+  padding: 10px 0; background: var(--bg-base);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.cmp-panehead > .cmp-pane-head:first-of-type { grid-column: 2; }
+.cmp-panehead > .cmp-panehead-gap { grid-column: 3; }
+.cmp-panehead > .cmp-pane-head:last-of-type { grid-column: 4; }
+.cmp-pane-head { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cmp-pane-id { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cmp-pane-links { min-height: 20px; }
+.cmp-pane-note:empty { display: none; }
+/* Unsaved marker: invisible until there is something to save. */
+.cmp-dot { width: 8px; height: 8px; border-radius: 50%; background: transparent; }
+.cmp-dot.on { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-dim); }
+
+.cmp-section { display: flex; flex-direction: column; gap: 8px; }
+.cmp-section-title {
+  font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+.cmp-rows { display: flex; flex-direction: column; gap: 6px; }
+.cmp-label { font-size: 12px; color: var(--text-secondary); padding-top: 9px; }
+.cmp-label .label-hint { display: block; }
+.cmp-cell { min-width: 0; }
+.cmp-gutter { display: flex; align-items: flex-start; justify-content: center; gap: 2px; padding-top: 7px; }
+.cmp-row-readonly .cmp-cell { display: flex; align-items: center; gap: 8px; padding-top: 6px; }
+
+/* Difference tone. Applied to field rows, step rows and setup rows alike. */
+.cmp-row, .cmp-srow, .cmp-pane .step-edit-row, .cmp-ghost-row {
+  border-left: 3px solid transparent; border-radius: var(--radius-sm);
+  padding-left: 7px; transition: background var(--t-fast);
+}
+.cmp-row.is-changed, .cmp-srow.is-changed, .cmp-pane .step-edit-row.is-changed { border-left-color: var(--warn); }
+.cmp-row.is-added,   .cmp-srow.is-added,   .cmp-pane .step-edit-row.is-added   { border-left-color: var(--pass); }
+.cmp-row.is-removed, .cmp-srow.is-removed, .cmp-pane .step-edit-row.is-removed { border-left-color: var(--fail); }
+.cmp-row.is-moved,   .cmp-srow.is-moved,   .cmp-pane .step-edit-row.is-moved   { border-left-color: var(--info); }
+.cmp-root.is-diffs-only .is-same { display: none; }
+.cmp-flash { animation: cmpFlash 1.1s var(--ease); }
+@keyframes cmpFlash { from { background: var(--brand-soft); } to { background: transparent; } }
+
+.cmp-mark {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; border-radius: var(--radius-sm);
+  font-size: 12px; font-weight: 600; color: var(--text-muted);
+}
+.cmp-mark-changed { color: var(--warn); background: var(--warn-dim); }
+.cmp-mark-added   { color: var(--pass); background: var(--pass-dim); }
+.cmp-mark-removed { color: var(--fail); background: var(--fail-dim); }
+.cmp-mark-moved   { color: var(--info); background: var(--info-dim); }
+.cmp-mark-same    { color: var(--text-muted); background: transparent; }
+
+.cmp-arrow {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; padding: 0;
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
+  background: var(--bg-surface); color: var(--text-secondary);
+}
+.cmp-arrow:hover { background: var(--bg-hover); color: var(--brand-text); border-color: var(--brand); }
+.cmp-arrow svg { width: 12px; height: 12px; }
+/* Copy arrows are for resolving a difference, so they stay out of the way until
+   there is one - and until the pointer is near them. */
+.cmp-row.is-same .cmp-gutter .cmp-arrow,
+.cmp-pane .step-edit-row.is-same .cmp-step-tools { opacity: 0; pointer-events: none; }
+.cmp-row:hover .cmp-gutter .cmp-arrow,
+.cmp-row.is-changed .cmp-gutter .cmp-arrow { opacity: 1; pointer-events: auto; }
+
+/* ── Highlight underlay ──────────────────────────────────────────────────────
+   A textarea cannot hold markup, so the changed words are painted on a div
+   directly behind it. The two MUST share font, padding, line-height and border
+   box or the highlight drifts off the words; the underlay is also hidden while
+   the field has focus, which is when it matters least and would risk most. */
+.cmp-field { position: relative; background: var(--bg-input); border-radius: var(--radius); min-width: 0; }
+.cmp-field > textarea { position: relative; background: transparent; }
+.cmp-field.is-focused .cmp-underlay { visibility: hidden; }
+.cmp-underlay {
+  position: absolute; inset: 0; z-index: 0;
+  pointer-events: none; overflow: hidden;
+  border: 1px solid transparent; border-radius: var(--radius);
+  padding: 8px 10px; font-size: 13px; line-height: 1.5;
+  white-space: pre-wrap; overflow-wrap: break-word; color: transparent;
+}
+.cmp-del { background: var(--fail-dim); box-shadow: inset 0 -1px 0 var(--fail); border-radius: 2px; }
+.cmp-ins { background: var(--pass-dim); box-shadow: inset 0 -1px 0 var(--pass); border-radius: 2px; }
+.cmp-cell .cmp-field > textarea {
+  min-height: 0; padding: 8px 10px; font-size: 13px; line-height: 1.5;
+  resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: break-word;
+}
+
+/* ── Steps ─────────────────────────────────────────────────────────────────── */
+.cmp-steps > .cmp-pane:first-of-type { grid-column: 2; }
+.cmp-steps > .cmp-pane:last-of-type  { grid-column: 4; }
+.cmp-pane { min-width: 0; }
+/* Half the width means four columns of prose won't fit, so Expected sits under
+   Action rather than beside it. */
+.cmp-pane .step-edit-row {
+  grid-template-columns: 22px 26px minmax(0, 1fr) auto auto;
+  grid-template-rows: auto auto; gap: 6px 8px;
+}
+.cmp-pane .step-edit-row > .step-grip      { grid-column: 1; grid-row: 1 / span 2; }
+.cmp-pane .step-edit-row > .step-edit-num  { grid-column: 2; grid-row: 1; }
+.cmp-pane .step-edit-row > .cmp-field-action   { grid-column: 3; grid-row: 1; }
+.cmp-pane .step-edit-row > .cmp-field-expected { grid-column: 3; grid-row: 2; }
+.cmp-pane .step-edit-row > .icon-btn       { grid-column: 4; grid-row: 1; }
+.cmp-pane .step-edit-row > .cmp-step-tools { grid-column: 5; grid-row: 1 / span 2; }
+.cmp-pane .step-edit-row > .cmp-field-expected > textarea { font-size: 12.5px; color: var(--text-secondary); }
+.cmp-step-tools { display: flex; flex-direction: column; gap: 3px; padding-top: 6px; }
+.cmp-pane .step-edit-row:hover .cmp-step-tools { opacity: 1; }
+/* The placeholder that holds a slot open when only one side has this step. */
+.cmp-ghost-row {
+  margin-bottom: 8px; border-radius: var(--radius);
+  border: 1px dashed var(--border-strong);
+  background: repeating-linear-gradient(45deg, transparent 0 6px, var(--bg-elevated) 6px 12px);
+}
+.cmp-steps-add { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ── Setups: one interleaved table, left cell then right cell per column ───── */
+/* Its own scroll box, like .setup-editor-scroll: 20+ interleaved columns don't
+   fit, and it keeps the table's sticky header from sliding under the (also
+   sticky) pane header above it. */
+.cmp-setups-wrap {
+  max-height: min(60vh, 560px); overflow: auto;
+  border: 1px solid var(--border-subtle); border-radius: var(--radius);
+}
+.cmp-setups-table { width: 100%; border-collapse: collapse; }
+.cmp-setups-table th, .cmp-setups-table td { padding: 4px 6px; vertical-align: top; }
+.cmp-setups-table thead th {
+  position: sticky; top: 0; z-index: 1;
+  background: var(--bg-elevated); border-bottom: 1px solid var(--border);
+  font-size: 11.5px; text-align: left;
+}
+.cmp-setups-table th.cmp-sub { padding-top: 0; border-bottom: 1px solid var(--border-subtle); }
+.cmp-col-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cmp-col-onesided { background: var(--warn-dim); }
+.cmp-only { font-size: 10.5px; padding: 1px 5px; border-radius: 999px; background: var(--bg-hover); color: var(--text-muted); }
+.cmp-only-l { color: var(--fail); background: var(--fail-dim); }
+.cmp-only-r { color: var(--pass); background: var(--pass-dim); }
+.cmp-gutter-cell { width: 58px; white-space: nowrap; }
+.cmp-srow .cmp-gutter-cell { padding-top: 8px; }
+/* A column this side simply hasn't got - asserted, not left blank. */
+.cmp-void { background: repeating-linear-gradient(45deg, transparent 0 5px, var(--bg-elevated) 5px 10px); }
+.cmp-setups-table .cmp-underlay { padding: 5px 7px; font-size: 12px; }
+/* One verbose setup detail would otherwise set the height of its whole row, and
+   every row is as tall as its tallest cell - so reading height is capped at about
+   four lines and the cell scrolls. Focusing it lifts the cap, so editing still
+   shows the whole value. */
+.cmp-setups-table .setup-cell-area { max-height: 72px; overflow-y: auto; }
+.cmp-setups-table .setup-cell-area:focus { max-height: none; }
+.cmp-setups-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.cmp-convert-pane { display: flex; align-items: center; justify-content: center; }
+.cmp-notice {
+  padding: 10px 12px; border-radius: var(--radius); font-size: 13px;
+  background: var(--info-dim); border: 1px solid var(--info); color: var(--text-secondary);
+}
+
+/* ── Picker (reached from the sidebar with no pair chosen) ─────────────────── */
+.cmp-picker { display: flex; flex-direction: column; gap: 16px; max-width: 900px; }
+.cmp-picker-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.cmp-pick-filter { margin-bottom: 6px; }
+
+@media (max-width: 1100px) {
+  /* Too narrow for two panes: stack them, and let the label sit above its pair.
+     The copy arrows still read correctly - "→" means "into the other one". */
+  .cmp-panehead, .cmp-row, .cmp-steps { grid-template-columns: minmax(0, 1fr); }
+  .cmp-panehead { position: static; }
+  .cmp-panehead > .cmp-pane-head:first-of-type,
+  .cmp-panehead > .cmp-pane-head:last-of-type,
+  .cmp-steps > .cmp-pane:first-of-type,
+  .cmp-steps > .cmp-pane:last-of-type { grid-column: 1; }
+  .cmp-panehead-gap { display: none; }
+  .cmp-label { padding-top: 0; }
+  .cmp-gutter { justify-content: flex-start; padding-top: 0; }
+  .cmp-picker-grid { grid-template-columns: minmax(0, 1fr); }
+  .cmp-setups-split { grid-template-columns: minmax(0, 1fr); }
+}
+.cmp-arrow-del:hover { color: var(--fail); border-color: var(--fail); }
+.cmp-arrow-del svg { width: 11px; height: 11px; }
+/* The pane header is sticky, so anything scrolled to (a jumped-to difference, a
+   field being focused) must leave room for it or it lands underneath. */
+.cmp-row, .cmp-srow, .cmp-pane .step-edit-row, .cmp-ghost-row { scroll-margin-top: 130px; }

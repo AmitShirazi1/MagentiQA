@@ -803,6 +803,7 @@ async function renderTests(params = {}) {
       <div class="bulk-bar hidden" id="vt-bulkbar">
         <span class="bulk-count"><b id="vt-sel-count">0</b> selected</span>
         <div class="btn-row" style="margin-left:auto">
+          <button class="btn-secondary btn-sm" id="vt-compare-btn" onclick="compareSelected()">${ICONS.compare} Compare</button>
           <button class="btn-secondary btn-sm" onclick="openBulkAddToVersion()">${ICONS.plus} Add to version</button>
           <button class="btn-secondary btn-sm" onclick="openBulkRemoveFromVersion()">Remove from version</button>
           <button class="btn-danger btn-sm" onclick="bulkDeleteTests()">${ICONS.trash} Delete</button>
@@ -893,7 +894,7 @@ function renderTestTable(tests) {
               <th style="width:34px"><input type="checkbox" id="vt-check-all" title="Select all" onclick="toggleAllVerifs(this)"></th>
               ${libTH('Test ID', 'testId')}
               ${libTH('Title', 'title')}
-              <th style="width:112px">Actions</th>
+              <th style="width:142px">Actions</th>
               ${libTH('Type', 'type')}
               ${libTH('Tags', 'tags')}
               ${libTH('Project', 'project')}
@@ -935,6 +936,7 @@ function testLibRowsHtml(tests) {
         <div style="display:flex;gap:2px;flex-wrap:nowrap">
           <button class="icon-btn" title="Edit" aria-label="Edit verification" onclick="openEditTestModal('${t.id}')">${ICONS.edit}</button>
           <button class="icon-btn" title="Duplicate" aria-label="Duplicate verification" onclick="openDuplicateTestModal('${t.id}')">${ICONS.copy}</button>
+          <button class="icon-btn" title="Compare with…" aria-label="Compare with another verification" onclick="openCompareWithModal('${t.id}')">${ICONS.compare}</button>
           <button class="icon-btn" title="Delete" aria-label="Delete verification" style="color:var(--fail)" onclick="deleteTest('${t.id}')">${ICONS.trash}</button>
         </div>
       </td>
@@ -1018,6 +1020,68 @@ function onVerifSelect() {
     all.checked = boxes.length > 0 && ids.length === boxes.length;
     all.indeterminate = ids.length > 0 && ids.length < boxes.length;
   }
+  // Comparing is a two-sided screen, so it needs exactly two. The button stays
+  // visible and explains itself on hover rather than vanishing (the same
+  // soft-disabled treatment the Create button uses).
+  const cmpBtn = document.getElementById('vt-compare-btn');
+  if (cmpBtn) {
+    cmpBtn.classList.toggle('is-disabled', ids.length !== 2);
+    cmpBtn.title = ids.length === 2
+      ? 'Compare these two verifications side by side'
+      : `Select exactly two verifications to compare (${ids.length} selected)`;
+  }
+}
+
+/** Bulk-bar action: open the two selected verifications side by side. */
+function compareSelected() {
+  const ids = selectedTestIds();
+  if (ids.length !== 2) {
+    toast(`Select exactly two verifications to compare - ${ids.length} selected`, 'error');
+    return;
+  }
+  navigate('compare', { left: ids[0], right: ids[1] });
+}
+
+/**
+ * Row action: compare this verification against one picked from the library.
+ * Same shape as the "add a test to a version" picker - a filterable list rather
+ * than a dropdown, because the catalogue runs to hundreds of entries.
+ */
+function openCompareWithModal(testId) {
+  const all = [..._testLibAll || []].filter(t => t.id !== testId);
+  const self = (_testLibAll || []).find(t => t.id === testId);
+  openModal(`Compare ${self ? self.testId : 'verification'} with…`, `
+    <p class="text-muted text-sm" style="margin-bottom:10px">
+      Pick the verification to line up against <b>${esc(self ? `${self.testId} · ${self.title}` : '')}</b>.</p>
+    <div class="field-group">
+      <input type="text" id="cw-filter" placeholder="Filter by ID, title or tag…" oninput="filterCompareWithList()">
+      <select id="cw-target" size="8"></select>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" onclick="closeModal()">Cancel</button>
+      <button class="btn-primary" onclick="compareWithGo('${testId}')">${ICONS.compare} Compare</button>
+    </div>`, { onOpen: () => { _compareWithPool = all; filterCompareWithList(); } });
+}
+
+let _compareWithPool = [];
+
+function filterCompareWithList() {
+  const sel = document.getElementById('cw-target');
+  if (!sel) return;
+  const q = (document.getElementById('cw-filter')?.value || '').toLowerCase().trim();
+  const keep = _compareWithPool.filter(t => !q
+    || (t.testId || '').toLowerCase().includes(q)
+    || (t.title || '').toLowerCase().includes(q)
+    || (t.tags || []).some(tag => tag.toLowerCase().includes(q)));
+  sel.innerHTML = keep.map(t => `<option value="${esc(t.id)}">${esc(t.testId)} · ${esc(t.title)}</option>`).join('')
+    || '<option disabled>No verification matches</option>';
+}
+
+function compareWithGo(testId) {
+  const other = document.getElementById('cw-target')?.value || '';
+  if (!other) { toast('Pick a verification to compare against', 'error'); return; }
+  closeModal();
+  navigate('compare', { left: testId, right: other });
 }
 
 function toggleAllVerifs(cb) {
@@ -1248,10 +1312,10 @@ function openNewTestModal(opts = {}) {
       }
       // Copy the setups (their identity and details), never their recorded
       // outcome - a duplicate has not been executed anywhere yet.
-      initSetupModel(src?.setupColumns || [],
+      initSetupModel('nt-setup-editor', src?.setupColumns || [],
         (src?.setups || []).map(s => ({ ...s, status: '', testerName: '' })));
       if (presetTracked) {
-        setupEnsureRow();
+        setupEnsureRow('nt-setup-editor');
         renderSetupEditor('nt-setup-editor');
       }
       validateNewTest();
@@ -1347,7 +1411,7 @@ function toggleNewTestType() {
   // The setups table needs room for several columns of wrapping text.
   document.getElementById('modal-box').classList.toggle('modal-wide', tracked);
   if (tracked) {
-    setupEnsureRow();
+    setupEnsureRow('nt-setup-editor');
     renderSetupEditor('nt-setup-editor');   // rendered while visible, so cells size correctly
   }
 }
@@ -1383,11 +1447,17 @@ function addStepRow(containerId) {
   ta.focus();
 }
 
+// Number the real steps only. The Compare screen pads each pane with placeholder
+// rows so the two verifications stay aligned side by side; those carry no action
+// field and must not consume a step number. Every row in the new/edit forms has
+// one, so numbering there is unchanged.
 function renumberSteps(containerId) {
   const container = document.getElementById(containerId);
-  [...container.children].forEach((row, i) => {
+  if (!container) return;
+  let n = 0;
+  [...container.children].forEach(row => {
     const numEl = row.querySelector('.step-edit-num');
-    if (numEl) numEl.textContent = `${i + 1}.`;
+    if (numEl) numEl.textContent = row.querySelector('.step-edit-action') ? `${++n}.` : '';
   });
 }
 
@@ -1402,6 +1472,10 @@ function stepDragStart(e, grip) {
 
 function stepDragOver(e, row) {
   if (!_draggedStepRow || row === _draggedStepRow) return;
+  // Never let a row cross into another step list. On the Compare screen the two
+  // verifications' steps are separate lists side by side, and reparenting a row
+  // there would silently move a step from one verification into the other.
+  if (row.parentElement !== _draggedStepRow.parentElement) return;
   e.preventDefault();
   e.dataTransfer.dropEffect = 'move';
   const rect = row.getBoundingClientRect();
@@ -1540,28 +1614,56 @@ function stepKey(e, el) {
 // A setup-tracked verification owns a dynamic table: ordered columns + rows.
 // The editor keeps an in-memory model and re-renders on structural changes
 // (add/remove column or row); cell + column-name edits update the model in place.
-let _setupModel = { columns: [], rows: [] }; // rows: arrays of cell strings aligned to columns
-let _setupContainerId = null;
+// More than one setups table can be on screen at once (the Compare screen shows
+// two), so each editor's model is keyed by the id of the element it renders into
+// rather than held in a module-level singleton. Mutators take that key.
+const _setupEditors = new Map();   // editorId -> { columns: [], rows: [[cell, ...], ...] }
 
 const DEFAULT_SETUP_COLUMNS = ['Test ID', 'Setup Details', 'Status', 'Tester Name'];
+
+/**
+ * The model for one editor, created empty on first use. A missing id would
+ * otherwise mint a throwaway model and swallow the edit silently, so it throws -
+ * every caller and every rendered handler must name its editor.
+ */
+function setupModelFor(id) {
+  if (!id) throw new Error('setup editor id missing');
+  if (!_setupEditors.has(id)) _setupEditors.set(id, { columns: [...DEFAULT_SETUP_COLUMNS], rows: [] });
+  return _setupEditors.get(id);
+}
+
+/**
+ * The editor an element belongs to, for the handlers that receive `this` instead
+ * of an id (setupKey / setupColKey). Deriving it from the DOM rather than baking
+ * it in keeps those handlers correct wherever the row ends up.
+ */
+function setupEditorId(el) { return el.closest('.setup-editor')?.id || null; }
 
 function statusColIndex(cols)  { return cols.findIndex(c => /status/i.test(c)); }
 function testerColIndex(cols)  { return cols.findIndex(c => /tester/i.test(c)); }
 function idColIndex(cols)      { const i = cols.findIndex(c => /^test\s*id$/i.test(c)); return i >= 0 ? i : 0; }
 
-function initSetupModel(columns, setups) {
+function initSetupModel(id, columns, setups) {
+  // Modals are destroyed when they close, so drop the model of any editor whose
+  // element is gone - otherwise the next modal to claim that id inherits the
+  // previous one's table. Only modal editors are swept: the Compare screen keys
+  // a model per side without rendering an element of that id (it draws the two
+  // trackers interleaved into one table), and those are its own to discard.
+  for (const key of [..._setupEditors.keys()]) {
+    if (key !== id && key.endsWith('-setup-editor') && !document.getElementById(key)) _setupEditors.delete(key);
+  }
   const cols = (columns && columns.length) ? [...columns] : [...DEFAULT_SETUP_COLUMNS];
   const sIdx = statusColIndex(cols), tIdx = testerColIndex(cols);
   // Status and Tester aren't part of `data` - they're the setup's recorded
   // verdict/signer, surfaced into their own columns here.
-  _setupModel = {
+  _setupEditors.set(id, {
     columns: cols,
     rows: (setups || []).map(s => cols.map((c, ci) =>
       ci === sIdx ? (s.status || '')
       : ci === tIdx ? (s.testerName || '')
       : ((s.data && s.data[c] != null) ? s.data[c] : '')
     )),
-  };
+  });
 }
 
 // Cells are auto-growing textareas (like the step boxes) so a long setup detail
@@ -1570,11 +1672,11 @@ function initSetupModel(columns, setups) {
 //   focus  optional { r, c, where } cell or { col } column name to focus once
 //          rendered, since every structural change re-renders the container
 function renderSetupEditor(containerId, focus = null) {
-  _setupContainerId = containerId;
-  const m = _setupModel;
+  const m = setupModelFor(containerId);
   const sIdx = statusColIndex(m.columns);
   const el = document.getElementById(containerId);
   if (!el) return;
+  el.classList.add('setup-editor');    // how setupEditorId() finds us from a cell
   el.innerHTML = `
     <div class="setup-editor-scroll">
       <table class="setup-editor-table steps-table">
@@ -1584,23 +1686,23 @@ function renderSetupEditor(containerId, focus = null) {
             <th>
               <div class="setup-col-head">
                 <input class="setup-col-name" data-c="${ci}" value="${esc(c)}" placeholder="Column"
-                       oninput="setupSetColName(${ci}, this.value)" onkeydown="setupColKey(event, this)">
-                <button type="button" class="icon-btn" tabindex="-1" title="Remove column" onclick="setupRemoveColumn(${ci})">${ICONS.trash}</button>
+                       oninput="setupSetColName('${containerId}', ${ci}, this.value)" onkeydown="setupColKey(event, this)">
+                <button type="button" class="icon-btn" tabindex="-1" title="Remove column" onclick="setupRemoveColumn('${containerId}', ${ci})">${ICONS.trash}</button>
               </div>
             </th>`).join('')}
         </tr></thead>
         <tbody>
           ${m.rows.map((row, ri) => `
             <tr>
-              <td><button type="button" class="icon-btn" tabindex="-1" title="Remove setup" onclick="setupRemoveRow(${ri})">${ICONS.trash}</button></td>
+              <td><button type="button" class="icon-btn" tabindex="-1" title="Remove setup" onclick="setupRemoveRow('${containerId}', ${ri})">${ICONS.trash}</button></td>
               ${m.columns.map((_, ci) => `<td>${
                 ci === sIdx
-                  ? `<select class="setup-cell" data-r="${ri}" data-c="${ci}" onchange="setupSetCell(${ri},${ci},this.value)">
+                  ? `<select class="setup-cell" data-r="${ri}" data-c="${ci}" onchange="setupSetCell('${containerId}',${ri},${ci},this.value)">
                        ${['', 'PASSED', 'FAILED', 'PENDING'].map(o =>
                          `<option value="${o}" ${o === (row[ci] || '') ? 'selected' : ''}>${o || '-'}</option>`).join('')}
                      </select>`
                   : `<textarea rows="1" class="setup-cell setup-cell-area" data-r="${ri}" data-c="${ci}"
-                       oninput="setupSetCell(${ri},${ci},this.value); autoGrowStep(this)"
+                       oninput="setupSetCell('${containerId}',${ri},${ci},this.value); autoGrowStep(this)"
                        onkeydown="setupKey(event, this)">${esc(row[ci] || '')}</textarea>`
               }</td>`).join('')}
             </tr>`).join('')}
@@ -1608,29 +1710,29 @@ function renderSetupEditor(containerId, focus = null) {
       </table>
     </div>
     <div class="btn-row" style="margin-top:8px">
-      <button type="button" class="btn-ghost btn-sm" onclick="setupAddColumn()">${ICONS.plus} Column</button>
-      <button type="button" class="btn-ghost btn-sm" onclick="setupAddRow()">${ICONS.plus} Setup</button>
+      <button type="button" class="btn-ghost btn-sm" onclick="setupAddColumn('${containerId}')">${ICONS.plus} Column</button>
+      <button type="button" class="btn-ghost btn-sm" onclick="setupAddRow('${containerId}')">${ICONS.plus} Setup</button>
     </div>
     <p class="setup-editor-hint"><kbd>Enter</kbd> new setup · <kbd>${MOD_KEY}</kbd><kbd>Enter</kbd> new column ·
       <kbd>Shift</kbd><kbd>Enter</kbd> line break · arrows move between boxes</p>`;
 
-  growAllSetupCells();
+  growAllSetupCells(containerId);
   if (!focus) return;
   if (focus.col != null) {
     const head = el.querySelector(`.setup-col-name[data-c="${focus.col}"]`);
     if (head) { head.focus(); head.select(); }   // typing replaces the placeholder name
   } else if (focus.r != null) {
-    setupFocusCell(focus.r, focus.c || 0, focus.where);
+    setupFocusCell(containerId, focus.r, focus.c || 0, focus.where);
   }
 }
 
-function growAllSetupCells() {
-  document.getElementById(_setupContainerId)?.querySelectorAll('.setup-cell-area').forEach(autoGrowStep);
+function growAllSetupCells(containerId) {
+  document.getElementById(containerId)?.querySelectorAll('.setup-cell-area').forEach(autoGrowStep);
 }
 
 /** Focus one setup cell by position. Returns false when there is no such cell. */
-function setupFocusCell(r, c, where = 'start') {
-  const el = document.getElementById(_setupContainerId)?.querySelector(`.setup-cell[data-r="${r}"][data-c="${c}"]`);
+function setupFocusCell(containerId, r, c, where = 'start') {
+  const el = document.getElementById(containerId)?.querySelector(`.setup-cell[data-r="${r}"][data-c="${c}"]`);
   if (!el) return false;
   if (el.tagName === 'TEXTAREA') focusStepField(el, where);
   else el.focus();      // the Status column is a <select>
@@ -1644,14 +1746,15 @@ function setupFocusCell(r, c, where = 'start') {
 //   ↑/↓            → move within a wrapped cell, then to the same column of the
 //                    setup above/below (↑ from the first setup reaches its header)
 function setupKey(e, el) {
-  const container = document.getElementById(_setupContainerId);
+  const cid = setupEditorId(el);
+  const container = cid && document.getElementById(cid);
   if (!container) return;
   const r = Number(el.dataset.r), c = Number(el.dataset.c);
 
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
-    if (e.metaKey || e.ctrlKey) setupAddColumn();
-    else setupInsertRow(r);
+    if (e.metaKey || e.ctrlKey) setupAddColumn(cid);
+    else setupInsertRow(cid, r);
     return;
   }
   if (!e.key.startsWith('Arrow')) return;
@@ -1670,27 +1773,28 @@ function setupKey(e, el) {
     e.preventDefault();
     focusStepField(cells[i - 1], 'end');
   } else if (e.key === 'ArrowUp' && stepCaretLine(el).first) {
-    if (r > 0) { e.preventDefault(); setupFocusCell(r - 1, c, 'end'); }
+    if (r > 0) { e.preventDefault(); setupFocusCell(cid, r - 1, c, 'end'); }
     else {
       const head = container.querySelector(`.setup-col-name[data-c="${c}"]`);
       if (head) { e.preventDefault(); focusStepField(head, 'end'); }
     }
   } else if (e.key === 'ArrowDown' && stepCaretLine(el).last) {
-    if (setupFocusCell(r + 1, c, 'start')) e.preventDefault();
+    if (setupFocusCell(cid, r + 1, c, 'start')) e.preventDefault();
   }
 }
 
 // Same keys on the column-name inputs, so a column can be named, moved away from
 // and added without reaching for the mouse.
 function setupColKey(e, el) {
-  const container = document.getElementById(_setupContainerId);
+  const cid = setupEditorId(el);
+  const container = cid && document.getElementById(cid);
   if (!container) return;
   const c = Number(el.dataset.c);
 
   if (e.key === 'Enter') {
     e.preventDefault();
-    if (e.metaKey || e.ctrlKey) setupAddColumn();
-    else if (!setupFocusCell(0, c, 'end')) setupAddRow();
+    if (e.metaKey || e.ctrlKey) setupAddColumn(cid);
+    else if (!setupFocusCell(cid, 0, c, 'end')) setupAddRow(cid);
     return;
   }
   if (!e.key.startsWith('Arrow')) return;
@@ -1700,7 +1804,7 @@ function setupColKey(e, el) {
   const collapsed = el.selectionStart === el.selectionEnd;
 
   if (e.key === 'ArrowDown') {
-    if (setupFocusCell(0, c, 'start')) e.preventDefault();
+    if (setupFocusCell(cid, 0, c, 'start')) e.preventDefault();
   } else if (e.key === 'ArrowRight' && collapsed && el.selectionStart === el.value.length && i < heads.length - 1) {
     e.preventDefault();
     focusStepField(heads[i + 1], 'start');
@@ -1711,41 +1815,73 @@ function setupColKey(e, el) {
 }
 
 /** Seed one empty setup in the model (no re-render - the caller renders). */
-function setupEnsureRow() {
-  if (!_setupModel.rows.length) _setupModel.rows.push(_setupModel.columns.map(() => ''));
+function setupEnsureRow(containerId) {
+  const m = setupModelFor(containerId);
+  if (!m.rows.length) m.rows.push(m.columns.map(() => ''));
 }
 
-function setupSetColName(ci, val) { _setupModel.columns[ci] = val; }
-function setupSetCell(ri, ci, val) { _setupModel.rows[ri][ci] = val; }
+function setupSetColName(containerId, ci, val) { setupModelFor(containerId).columns[ci] = val; }
+function setupSetCell(containerId, ri, ci, val) { setupModelFor(containerId).rows[ri][ci] = val; }
+
+// ── Structural operations ─────────────────────────────────────────────────────
+// Model mutation and rendering are kept apart so a renderer other than
+// renderSetupEditor (the Compare screen draws the two verifications' setups
+// interleaved) can reuse the mutations without triggering a modal-shaped
+// re-render. Each setupModel* returns the cell/column the caller should focus.
+
 // Extra columns always live between the Test ID column and the descriptive
 // Setup Details (and the Status/Tester columns that follow), so a new column is
 // inserted just after Test ID rather than appended at the end.
-function setupAddColumn() {
-  const at = idColIndex(_setupModel.columns) + 1;
-  _setupModel.columns.splice(at, 0, 'New Column');
-  _setupModel.rows.forEach(r => r.splice(at, 0, ''));
-  renderSetupEditor(_setupContainerId, { col: at });
+function setupModelAddColumn(containerId) {
+  const m = setupModelFor(containerId);
+  const at = idColIndex(m.columns) + 1;
+  m.columns.splice(at, 0, 'New Column');
+  m.rows.forEach(r => r.splice(at, 0, ''));
+  return at;
 }
-function setupRemoveColumn(ci) {
-  if (_setupModel.columns.length <= 1) { toast('A setups table needs at least one column', 'error'); return; }
-  _setupModel.columns.splice(ci, 1); _setupModel.rows.forEach(r => r.splice(ci, 1)); renderSetupEditor(_setupContainerId);
+function setupModelRemoveColumn(containerId, ci) {
+  const m = setupModelFor(containerId);
+  if (m.columns.length <= 1) { toast('A setups table needs at least one column', 'error'); return false; }
+  m.columns.splice(ci, 1);
+  m.rows.forEach(r => r.splice(ci, 1));
+  return true;
 }
-function setupAddRow() {
-  _setupModel.rows.push(_setupModel.columns.map(() => ''));
-  renderSetupEditor(_setupContainerId, { r: _setupModel.rows.length - 1, c: 0 });
+function setupModelAddRow(containerId) {
+  const m = setupModelFor(containerId);
+  m.rows.push(m.columns.map(() => ''));
+  return m.rows.length - 1;
+}
+function setupModelInsertRow(containerId, ri) {
+  const m = setupModelFor(containerId);
+  m.rows.splice(ri + 1, 0, m.columns.map(() => ''));
+  return ri + 1;
+}
+function setupModelRemoveRow(containerId, ri) { setupModelFor(containerId).rows.splice(ri, 1); }
+
+function setupAddColumn(containerId) {
+  renderSetupEditor(containerId, { col: setupModelAddColumn(containerId) });
+}
+function setupRemoveColumn(containerId, ci) {
+  if (setupModelRemoveColumn(containerId, ci)) renderSetupEditor(containerId);
+}
+function setupAddRow(containerId) {
+  renderSetupEditor(containerId, { r: setupModelAddRow(containerId), c: 0 });
 }
 /** Enter behaviour: a new setup directly below row `ri`, ready to type into. */
-function setupInsertRow(ri) {
-  _setupModel.rows.splice(ri + 1, 0, _setupModel.columns.map(() => ''));
-  renderSetupEditor(_setupContainerId, { r: ri + 1, c: 0 });
+function setupInsertRow(containerId, ri) {
+  renderSetupEditor(containerId, { r: setupModelInsertRow(containerId, ri), c: 0 });
 }
-function setupRemoveRow(ri) { _setupModel.rows.splice(ri, 1); renderSetupEditor(_setupContainerId); }
+function setupRemoveRow(containerId, ri) {
+  setupModelRemoveRow(containerId, ri);
+  renderSetupEditor(containerId);
+}
 
 // Read the editor model back into { columns, setups, meta } for the API.
-function collectSetupData() {
-  const cols = _setupModel.columns.map((c, i) => (c || '').trim() || `Column ${i + 1}`);
+function collectSetupData(containerId) {
+  const m = setupModelFor(containerId);
+  const cols = m.columns.map((c, i) => (c || '').trim() || `Column ${i + 1}`);
   const sIdx = statusColIndex(cols), idIdx = idColIndex(cols), tIdx = testerColIndex(cols);
-  const setups = _setupModel.rows
+  const setups = m.rows
     .filter(row => row.some(v => (v || '').trim()))
     .map((row, ri) => {
       // Status / Tester are recorded as the setup's verdict / signer, not as
@@ -1878,7 +2014,7 @@ async function createTest() {
     ...(_ntCarryFields || {}),
   };
   if (type === 'SETUP_TRACKED') {
-    const c = collectSetupData();
+    const c = collectSetupData('nt-setup-editor');
     if (!await confirmSetupIdRenames(c)) return;
     payload.setupColumns = c.columns;
     payload.setupMeta = c.meta;
@@ -1994,7 +2130,7 @@ async function openEditTestModal(testId) {
     </div>`, { wide: isTracked, onOpen: () => {
       renumberSteps('et-steps-list');
       growAllSteps('et-steps-list');
-      if (isTracked) { initSetupModel(test.setupColumns, test.setups); renderSetupEditor('et-setup-editor'); }
+      if (isTracked) { initSetupModel('et-setup-editor', test.setupColumns, test.setups); renderSetupEditor('et-setup-editor'); }
       loadNtLinkTargets('et', { restrictProjectId: ownerProject?.projectId });
     } });
 }
@@ -2014,7 +2150,7 @@ async function saveTest(id, isTracked = false) {
     steps,
   };
   if (isTracked) {
-    const c = collectSetupData();
+    const c = collectSetupData('et-setup-editor');
     if (!await confirmSetupIdRenames(c)) return;
     payload.setupColumns = c.columns;
     payload.setupMeta = c.meta;

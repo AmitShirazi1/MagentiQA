@@ -137,6 +137,10 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
         <span>Verifications</span>
       </a>
+      <a href="#/compare" class="nav-item" data-page="compare" onclick="navigate('compare');return false">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="8 4 4 8 8 12"/><line x1="4" y1="8" x2="20" y2="8"/><polyline points="16 12 20 16 16 20"/><line x1="20" y1="16" x2="4" y2="16"/></svg>
+        <span>Compare</span>
+      </a>
       <a href="#/trackers" class="nav-item" data-page="trackers" onclick="navigate('trackers');return false">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3z"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
         <span>Setup Trackers</span>
@@ -187,6 +191,7 @@
     <div id="page-dashboard" class="page active"></div>
     <div id="page-projects" class="page hidden"></div>
     <div id="page-tests" class="page hidden"></div>
+    <div id="page-compare" class="page hidden"></div>
     <div id="page-trackers" class="page hidden"></div>
     <div id="page-import" class="page hidden"></div>
     <div id="page-verifications-archive" class="page hidden"></div>
@@ -216,9 +221,11 @@
 
 <script src="/js/api.js"></script>
 <script src="/js/ui.js"></script>
+<script src="/js/textdiff.js"></script>
 <script src="/js/pages/dashboard.js"></script>
 <script src="/js/pages/projects.js"></script>
 <script src="/js/pages/tests.js"></script>
+<script src="/js/pages/compare.js"></script>
 <script src="/js/pages/trackers.js"></script>
 <script src="/js/pages/import.js"></script>
 <script src="/js/pages/pdfArchive.js"></script>

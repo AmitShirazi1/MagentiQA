@@ -147,7 +147,7 @@ async function logout() {
 // ── Navigation ────────────────────────────────────────────────────────────────
 // All navigable pages. 'project-versions' renders into the projects page element.
 const PAGES = new Set([
-  'dashboard', 'projects', 'project-versions', 'tests', 'trackers', 'import',
+  'dashboard', 'projects', 'project-versions', 'tests', 'compare', 'trackers', 'import',
   'approvals', 'audit', 'verifications-archive', 'admin', 'version-detail', 'test-execute',
 ]);
 
@@ -158,6 +158,7 @@ const PAGE_TITLES = {
   projects:           'Projects',
   'project-versions': 'Versions',
   tests:              'Verifications Library',
+  compare:            'Compare Verifications',
   trackers:           'Setup Trackers',
   import:             'Import',
   approvals:          'Approvals',
@@ -210,6 +211,27 @@ function navigate(page, params = {}, push = true) {
     if (typeof saveDraftNow === 'function') saveDraftNow();
   }
 
+  // Leaving the comparison screen - or swapping either side for a different
+  // verification, which replaces both editors - discards unsaved field, step and
+  // setup edits. Unlike test-execute there is no autosave here (a definition edit
+  // can destroy recorded runs, so it is always a deliberate Save), which is
+  // exactly why leaving has to be confirmed.
+  if (currentPage === 'compare'
+      && (page !== 'compare' || params.left !== currentParams.left || params.right !== currentParams.right)) {
+    if (typeof cmpHasUnsavedWork === 'function' && cmpHasUnsavedWork()) {
+      confirmDialog('Leave with unsaved changes?',
+        `${cmpDirtySummary()} Nothing on this screen is written until you press Save on that side.`,
+        { confirmLabel: 'Leave & discard' })
+        .then(ok => {
+          if (!ok) return;
+          cmpDiscard();
+          navigate(page, params, push);
+        });
+      return;
+    }
+    if (typeof cmpDiscard === 'function') cmpDiscard();
+  }
+
   // Hide all pages
   document.querySelectorAll('.page').forEach(p => {
     p.classList.remove('active');
@@ -241,6 +263,7 @@ function navigate(page, params = {}, push = true) {
     case 'projects':         renderProjects(params);  break;
     case 'project-versions': openProjectVersions(params.projectId); break;
     case 'tests':            renderTests(params);     break;
+    case 'compare':          renderCompare(params);   break;
     case 'trackers':         renderTrackers(params);  break;
     case 'import':           renderImport(params);    break;
     case 'approvals':        renderApprovals(params); break;
@@ -271,6 +294,14 @@ function syncUrlParams(params = {}) {
   currentParams = params;
   history.replaceState({ page: currentPage, params }, '', hashFor(currentPage, params));
 }
+
+// Closing the tab or reloading bypasses navigate() entirely. The execution
+// screen doesn't need this because it autosaves its draft; the comparison screen
+// has no autosave, so unsaved edits there would simply be gone.
+window.addEventListener('beforeunload', (e) => {
+  if (currentPage !== 'compare') return;
+  if (typeof cmpHasUnsavedWork === 'function' && cmpHasUnsavedWork()) { e.preventDefault(); e.returnValue = ''; }
+});
 
 // Browser Back/Forward → re-render the recorded page without pushing again
 window.addEventListener('popstate', (e) => {
@@ -581,6 +612,21 @@ document.addEventListener('keydown', (e) => {
     input.select();     // ⌘K on a filled box replaces the old query, as elsewhere
     onGlobalSearch();
     return;
+  }
+  // Compare screen: Alt+↑/↓ walk the differences and Alt+D filters to them.
+  // These stay live while typing on purpose - the whole screen is textareas, so
+  // a shortcut that only worked outside a field would never be usable there.
+  if (e.altKey && !e.ctrlKey && !e.metaKey && currentPage === 'compare') {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      cmpJump(e.key === 'ArrowDown' ? 1 : -1);
+      return;
+    }
+    if (e.key.toLowerCase() === 'd') {
+      const cb = document.getElementById('cmp-diffs-only');
+      if (cb) { e.preventDefault(); cb.checked = !cb.checked; cmpToggleDiffsOnly(cb); }
+      return;
+    }
   }
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
 

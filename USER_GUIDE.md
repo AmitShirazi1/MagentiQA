@@ -18,19 +18,20 @@ If you are setting the server up rather than using it, start with the
 4. [Dashboard](#4-dashboard)
 5. [Projects & Versions](#5-projects--versions)
 6. [The Verifications library](#6-the-verifications-library)
-7. [Setup Trackers](#7-setup-trackers)
-8. [Importing verifications](#8-importing-verifications)
-9. [Google Drive sync](#9-google-drive-sync-optional)
-10. [Running a verification (executions & e-signatures)](#10-running-a-verification)
-11. [Evidence](#11-evidence)
-12. [Approvals](#12-approvals)
-13. [Reports & exports](#13-reports--exports)
-14. [Verifications Archive](#14-verifications-archive)
-15. [Audit trail](#15-audit-trail)
-16. [Admin: users & roles](#16-admin-users--roles)
-17. [Backups & restore](#17-backups--restore)
-18. [CI/CD integration](#18-cicd-integration)
-19. [Tips & FAQ](#19-tips--faq)
+7. [Comparing two verifications](#7-comparing-two-verifications)
+8. [Setup Trackers](#8-setup-trackers)
+9. [Importing verifications](#9-importing-verifications)
+10. [Google Drive sync](#10-google-drive-sync-optional)
+11. [Running a verification (executions & e-signatures)](#11-running-a-verification)
+12. [Evidence](#12-evidence)
+13. [Approvals](#13-approvals)
+14. [Reports & exports](#14-reports--exports)
+15. [Verifications Archive](#15-verifications-archive)
+16. [Audit trail](#16-audit-trail)
+17. [Admin: users & roles](#17-admin-users--roles)
+18. [Backups & restore](#18-backups--restore)
+19. [CI/CD integration](#19-cicd-integration)
+20. [Tips & FAQ](#20-tips--faq)
 
 ---
 
@@ -59,7 +60,7 @@ Project  →  Version  →  Verification (in that version)  →  Execution  → 
 > **Two kinds of verification:** *Standard* (just steps) and *Setup-tracked*
 > (also carries a table of "setups" - the different conditions/configurations the
 > test must be run under, e.g. hardware combinations). See
-> [Setup Trackers](#7-setup-trackers).
+> [Setup Trackers](#8-setup-trackers).
 
 ---
 
@@ -79,7 +80,7 @@ and no port number. (On the PC that hosts the app you can also use
   this password in a real deployment, via the account menu → **Change password**).
 - To add yourself, ask an admin to **invite** you. You'll receive a one-time link;
   open it, set a password (at least 8 characters), and you're signed straight in.
-  See [Users & roles](#16-admin-users--roles).
+  See [Users & roles](#17-admin-users--roles).
 - Forgot your password? An admin can reset it for you.
 
 Your login persists across server restarts, and the browser **Back/Forward**
@@ -100,6 +101,7 @@ The left sidebar is your main navigation:
 | **Dashboard** | Status overview for a chosen version |
 | **Projects** | Create/open projects and their versions |
 | **Verifications** | The library of all test definitions |
+| **Compare** | Two verifications side by side, with their differences highlighted - editable from the same screen |
 | **Setup Trackers** | Verifications that track multiple setups/conditions |
 | **Import** | Bring in verifications from files or Google Drive |
 | **Approvals** | Review and approve/reject verification results |
@@ -134,7 +136,7 @@ three tools:
 popover or the search results; inside a dialog **Enter** confirms its main action
 and **Tab** cycles through its fields; the steps and setups editors add their own
 keys (see [the library](#6-the-verifications-library) and
-[Setup Trackers](#7-setup-trackers)).
+[Setup Trackers](#8-setup-trackers)).
 
 **Links to a view.** The address bar always describes what you are looking at,
 including the filters and sorting you applied. Reload, bookmark it, or paste it to
@@ -274,7 +276,7 @@ to execute until its setups exist.
 a unit counts as **In Progress** as soon as someone records a step in an unsigned
 run of it, and as **Blocked** if any recorded step is marked *Blocked* (a blocker
 outranks in-progress work). Because these come from the shared draft (see
-[Running a verification](#10-running-a-verification)), anyone viewing the version
+[Running a verification](#11-running-a-verification)), anyone viewing the version
 sees them, and they clear the moment that run is signed to a final verdict.
 
 A collapsible **Default Setup** panel sits at the top of the page. This is the
@@ -293,7 +295,7 @@ From a version you can also:
 - **Add verifications** to the version (from the library). The button is absent on a
   frozen version - see below.
 - **Download the PDF report**, **export the report to Drive**, or **export blank
-  templates to Drive** - three separate buttons (see [Reports & exports](#13-reports--exports)).
+  templates to Drive** - three separate buttons (see [Reports & exports](#14-reports--exports)).
 - **Execute** a verification - the button's label tracks its status: **Execute**
   when it hasn't started, **Continue** while it's in progress or blocked, and
   **Re-execute** once it has a finished result. (Click the verification's title at
@@ -328,7 +330,7 @@ and MagentiQA stops anything being *added* to it:
 The reason is traceability: the report that was approved lists exactly the
 verifications the version had at sign-off, so a version that quietly grew a
 verification afterwards would no longer match its own approved report - or the
-copy kept in the [Verifications Archive](#14-verifications-archive).
+copy kept in the [Verifications Archive](#15-verifications-archive).
 
 **Removing** is still allowed: **Unlink** and **Delete** work on a frozen version,
 because that is the only way to undo a link that landed in the wrong version. And
@@ -338,7 +340,7 @@ more verifications, either put it back to **In Verification** via **Edit version
 or create a new version - the new one inherits the whole list.
 
 Deleting a project (ADMIN only) cascades to its versions and their executions -
-this is logged in the audit trail. Make a [backup](#17-backups--restore) first if
+this is logged in the audit trail. Make a [backup](#18-backups--restore) first if
 in doubt.
 
 ---
@@ -374,7 +376,9 @@ create it as a brand-new definition with its own ID. A duplicate copies the
 *content* only, never any result: for a setup-tracked verification the setups come
 across with their details but with an empty **Status** and **Tester Name**, because
 the copy hasn't been performed anywhere yet. You can also create verifications from
-scratch, or [import](#8-importing-verifications) them in bulk.
+scratch, or [import](#9-importing-verifications) them in bulk. Once a copy and its
+original have drifted apart, [Compare](#7-comparing-two-verifications) shows you
+exactly where.
 
 Two columns show where each definition is actually used. **Project** is the single
 project it belongs to, and **Versions** lists that project's versions it's linked
@@ -460,16 +464,83 @@ exactly as they were. Editing only the title, tags, description, configuration,
 files, preconditions or notes never resets anything.
 
 **Bulk actions** - tick the checkbox on any rows (or the header checkbox to
-select all) and a toolbar appears: **Add to version** or **Remove from version**,
-or **Delete** the selected definitions. The version picker only offers versions of
-the project the selection already belongs to; if the selection spans two projects
-it says so and asks you to narrow it (the **Project** column filter makes that easy).
-A selection of verifications that aren't linked anywhere yet can go to any version.
-Filtering or searching clears the selection.
+select all) and a toolbar appears: **Compare** (exactly two rows - see
+[Comparing two verifications](#7-comparing-two-verifications)), **Add to version**
+or **Remove from version**, or **Delete** the selected definitions. The version
+picker only offers versions of the project the selection already belongs to; if the
+selection spans two projects it says so and asks you to narrow it (the **Project**
+column filter makes that easy). A selection of verifications that aren't linked
+anywhere yet can go to any version. Filtering or searching clears the selection.
 
 ---
 
-## 7. Setup Trackers
+## 7. Comparing two verifications
+
+Because the catalogue grows by **Duplicate** and by re-importing the same source
+documents, it fills up with verifications that are *almost* the same. The
+**Compare** screen shows two of them side by side with their differences
+highlighted, and lets you edit either one without leaving the page.
+
+**Opening it.** Three ways, whichever suits where you are:
+
+- **Verifications library → tick exactly two rows → Compare** in the toolbar. The
+  button explains itself if you have one row ticked or three.
+- **The ⇄ button on any row** ("Compare with…"), which asks for the second one.
+- **Compare in the sidebar**, which gives you two pickers.
+
+The pair lives in the address bar, so a comparison can be bookmarked or shared.
+
+**Reading it.** Fields, steps and setups are lined up in one grid: whatever is on
+row 3 of the left is opposite its counterpart on the right, so the two sides never
+drift apart as you scroll. A coloured bar and a symbol mark each row:
+
+| Mark | Meaning |
+|------|---------|
+| `=` | Identical on both sides |
+| `≈` | Present on both, but different - the words that differ are highlighted inside the boxes |
+| `+` | Only on the right |
+| `−` | Only on the left |
+| `↕` | Same content, different position (a step that moved) |
+
+Steps and setups are matched by **content, not by position**, so inserting a step
+near the top shows as one addition rather than making everything below it look
+changed. If a heavily rewritten verification produces confusing matches, tick
+**Ignore moves** to treat a reordered step as a plain removal plus addition.
+
+Three aids make a long comparison manageable: **Differences only** hides every
+identical row, the **↑ ↓** buttons (or **Alt+↑ / Alt+↓**) jump between differences
+with a running count, and **Swap** flips the two sides.
+
+**Setups.** When both verifications track setups, their trackers are interleaved
+into a single table - each column shows the left value next to the right one.
+Columns only one side has are labelled *"only on VT-…"* and hatched out on the
+other; **Test ID**, **Status** and **Tester Name** are matched by their role, so a
+tracker calling its column *Tester* still lines up with one calling it *Tester
+Name*. Setup rows are matched on their **Test ID**. If one verification is standard
+and the other setup-tracked, the screen says so and offers to convert the standard
+one.
+
+**Editing and copying across.** Every field, step and setup cell is editable on
+both sides, exactly as in the Edit form - including adding, removing and dragging
+steps to reorder (within one side). Next to each difference are **→** and **←**
+buttons that copy that value to the other side, so harmonising two verifications is
+a click per difference rather than retyping. Copying a setup row brings its
+details across but never its **Status** or **Tester Name** - those record a run that
+happened on one side only.
+
+**Saving.** Nothing is written until you press **Save** on that side (or **Save
+both**); a dot next to a Test ID marks unsaved changes, and leaving the page asks
+before discarding them. The same rules as the library apply - saving changed steps
+resets that verification to Not Started in every open version - but here you are
+told what it will cost *before* it happens: the confirmation names the exact
+versions whose runs will be deleted, and notes that frozen ones keep their signed
+results. It also warns if a setup's **Test ID** is about to disappear, because runs
+recorded against that ID stop counting toward coverage. Editing only a title or
+some notes triggers no reset at all.
+
+---
+
+## 8. Setup Trackers
 
 Some verifications must be performed under many **setups** - distinct conditions
 or configurations (for example, different hardware wiring combinations). A
@@ -512,7 +583,7 @@ covers, which feeds the per-version coverage numbers.
 
 ---
 
-## 8. Importing verifications
+## 9. Importing verifications
 
 Go to the **Import** page. There are three tabs:
 
@@ -522,7 +593,7 @@ Go to the **Import** page. There are three tabs:
   folder structure becomes tags** (e.g. `Features/Login/test.md` → tag `Login`).
   Review the list, then **Import All**.
 - **Google Drive** - read documents straight from a Drive folder (see
-  [next section](#9-google-drive-sync-optional)).
+  [next section](#10-google-drive-sync-optional)).
 
 A progress bar tracks the upload and parsing, so a large file or folder never
 looks like a frozen page - wait for it to finish before reviewing the preview.
@@ -571,7 +642,7 @@ existing setups.
 
 ---
 
-## 9. Google Drive sync (optional)
+## 10. Google Drive sync (optional)
 
 If your verifications live as **Google Docs / files in a Drive folder**, MagentiQA
 can read them directly - no manual download.
@@ -635,7 +706,7 @@ being replaced. Two things worth knowing:
 
 ---
 
-## 10. Running a verification
+## 11. Running a verification
 
 Executions happen **inside a version**. Open a project → version → click the
 verification you want to run.
@@ -703,7 +774,7 @@ result rolls up into the version-test status and the dashboard.
 
 ---
 
-## 11. Evidence
+## 12. Evidence
 
 While recording an execution you can **attach evidence** - screenshots, logs,
 videos, PDFs, etc. - either per step (each step card has an Evidence toggle) or
@@ -724,7 +795,7 @@ evidence included).
 
 ---
 
-## 12. Approvals
+## 13. Approvals
 
 Approval is a **version-level sign-off** - an authority certifying that the
 version was verified by all the verifications in its report.
@@ -751,7 +822,7 @@ version was verified by all the verifications in its report.
 
 ---
 
-## 13. Reports & exports
+## 14. Reports & exports
 
 A version has **three distinct exports** - the buttons appear both on the version
 page and on each version card in a project:
@@ -786,7 +857,7 @@ page and on each version card in a project:
 
 Both Drive exports **replace** the folder you pick, moving its previous contents to
 a `MagentiQA trashcan` folder in your Drive - see
-[Google Drive sync](#9-google-drive-sync-optional) for details.
+[Google Drive sync](#10-google-drive-sync-optional) for details.
 
 The PDF's summary statistics read **Total → Not Started → In Progress → Blocked →
 Failed → Partially Passed → Passed**; **Not Started**, **In Progress** and
@@ -797,13 +868,13 @@ Failed → Partially Passed → Passed**; **Not Started**, **In Progress** and
   entire verification library as JSON for backup or external processing.
 
 Every report you send with **(B) Export PDF to Drive** is also kept permanently
-in the [Verifications Archive](#14-verifications-archive) - so replacing a Drive
+in the [Verifications Archive](#15-verifications-archive) - so replacing a Drive
 folder's contents on the next export never means losing the report that used to
 be there.
 
 ---
 
-## 14. Verifications Archive
+## 15. Verifications Archive
 
 Every PDF report the app produces would otherwise be **ephemeral** - each
 version's *Download PDF* / *Export PDF to Drive* buttons regenerate and
@@ -815,7 +886,7 @@ kept until someone deliberately removes it.
 An entry lands in the archive one of two ways:
 
 - **Automatically** - every time you use **(B) Export PDF to Drive** on a
-  version (see [Reports & exports](#13-reports--exports)), the report that gets
+  version (see [Reports & exports](#14-reports--exports)), the report that gets
   uploaded is copied into the archive as well.
 - **Manually** - the **Create PDF** button on the Verifications Archive page
   itself. Pick a **project** then a **version**, and it generates that version's
@@ -833,7 +904,7 @@ can also:
   export folder, even an older one you generated a while back. Like every other
   Drive export, this **replaces** the destination folder's current contents,
   moving them to the `MagentiQA trashcan` first (see
-  [Google Drive sync](#9-google-drive-sync-optional)) - use it when you want an
+  [Google Drive sync](#10-google-drive-sync-optional)) - use it when you want an
   older archived report to become the one currently sitting on Drive.
 - **Delete** the entry, removing it from the archive for good. This action is
   restricted to **Administrators** and **Approvers** - unlike creating or
@@ -843,13 +914,13 @@ can also:
 The **All projects** filter narrows the list to one project at a time.
 
 Creating, exporting and deleting an archived report are all recorded in the
-[Audit trail](#15-audit-trail) - each entry named after the report's filename and
+[Audit trail](#16-audit-trail) - each entry named after the report's filename and
 placed under the project and version it reports on, so a report that was deleted
 can still be accounted for.
 
 ---
 
-## 15. Audit trail
+## 16. Audit trail
 
 The **Audit Trail** page is an immutable, searchable log of every
 verification-relevant event: `CREATE`, `UPDATE`, `DELETE`, `RESET`, `EXECUTE`,
@@ -893,7 +964,7 @@ happened. Below that:
 
 ---
 
-## 16. Admin: users & roles
+## 17. Admin: users & roles
 
 The **Admin** page is for administrators only (its sidebar entry is hidden for
 other roles). It shows:
@@ -904,7 +975,7 @@ other roles). It shows:
 - **Pending invites** (appears when any are outstanding) - copy an invite link again,
   or revoke it.
 - **Data Export** and **CI/CD** integration info.
-- **Backup & Restore** (ADMIN only) - see [next section](#17-backups--restore).
+- **Backup & Restore** (ADMIN only) - see [next section](#18-backups--restore).
 
 **Inviting a user (ADMIN).** Click **Invite user**, enter their name, username, and
 role, and create the invite. You'll get a single-use link (valid 7 days) - copy it
@@ -930,7 +1001,7 @@ in the **Audit Trail**.
 
 ---
 
-## 17. Backups & restore
+## 18. Backups & restore
 
 A **backup** is a single timestamped **zip image** of the whole application -
 database, all uploaded files, and the full application code - so you can recover
@@ -964,7 +1035,7 @@ with `npm run backup`.
 
 ---
 
-## 18. CI/CD integration
+## 19. CI/CD integration
 
 Automated pipelines (Jenkins, GitHub Actions, etc.) can push results directly:
 
@@ -990,11 +1061,11 @@ key and the `versionTestId` values.
 
 ---
 
-## 19. Tips & FAQ
+## 20. Tips & FAQ
 
 - **I deleted something by mistake.** If you have a recent
-  [backup](#17-backups--restore), restore from it. Otherwise check the
-  [Audit Trail](#15-audit-trail) to see exactly what changed and when.
+  [backup](#18-backups--restore), restore from it. Otherwise check the
+  [Audit Trail](#16-audit-trail) to see exactly what changed and when.
 - **Why didn't my import create a new verification?** A file whose title matches an
   existing one **updates** it (keeping the ID). That's intentional - re-importing
   an edited document refreshes the definition rather than duplicating it.
@@ -1006,7 +1077,7 @@ key and the `versionTestId` values.
   pasted to a colleague.
 - **Keyboard shortcuts?** Press **?** for the list, or see
   [Getting around](#3-getting-around-the-sidebar).
-- **Who can do what?** See [Roles](#16-admin-users--roles). If a button is missing,
+- **Who can do what?** See [Roles](#17-admin-users--roles). If a button is missing,
   your role probably doesn't allow that action.
 - **Is anything sent to the cloud?** No, unless you explicitly connect Google
   Drive. All data stays in the local SQLite database and the `storage/` folder,
