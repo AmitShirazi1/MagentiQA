@@ -2393,6 +2393,36 @@ kbd {
 .cv-typecell { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 5px; }
 .cv-linkscell { padding-top: 4px; }
 
+/* ── Verification preview ────────────────────────────────────────────────────
+   Behind the row's disclosure: the rest of the verification, read-only. The diff
+   above is for what the two versions disagree about; this is the context for
+   judging it, so it is quieter and never editable. */
+.cv-meta .vd-disclosure.is-open { transform: rotate(90deg); color: var(--text-primary); }
+.cv-preview {
+  margin-top: 8px; padding: 10px 12px;
+  border-radius: var(--radius); border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.cv-prev-desc { margin: 0; font-size: 13px; line-height: 1.55; white-space: pre-wrap; color: var(--text-secondary); }
+.cv-prev-field > label {
+  display: block; margin-bottom: 2px;
+  font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+.cv-prev-field > div { font-size: 13px; line-height: 1.55; white-space: pre-wrap; color: var(--text-secondary); }
+.cv-prev-head { margin: 0; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.cv-prev-head .label-hint { font-weight: 400; }
+/* A long procedure or a wide tracker scrolls inside its own box. Half the screen
+   is not enough for either, and letting them size the row would push the other
+   side's content hundreds of pixels out of alignment. */
+.cv-prev-scroll {
+  max-height: 260px; overflow: auto;
+  border: 1px solid var(--border-subtle); border-radius: var(--radius);
+}
+.cv-prev-scroll .steps-table { font-size: 12px; }
+.cv-prev-scroll .steps-table td { vertical-align: top; }
+
 /* The shared-definition band spans both panes AND the gutter between them: it is
    one record, and splitting it down the middle would imply two. */
 .cv-vrow-shared > .cv-shared {

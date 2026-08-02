@@ -358,15 +358,22 @@ Library or the version view - and both get their alignment from
   `PUT /tests/:id`.
 - **Versions** (`public/js/pages/compareVersions.js`, `?leftVersion=&rightVersion=`) -
   two versions side by side: name, status, baseline setup, and the verifications
-  each contains with their tags, type, per-link configuration and assignee. Reads
+  each contains with their title, tags and type. Each verification also has a
+  disclosure that expands a read-only preview (description, meta fields, setups,
+  steps) built from data already loaded, so opening one costs no request. Reads
   `GET /projects/:pid/versions/:vid`, `GET /tests/version/:vid` and `GET /tests`
   (for each definition's `links`); writes `PUT /projects/:pid/versions/:vid`,
-  `PUT /tests/:id` and the version-test link routes. Its two rules worth knowing:
+  `PUT /tests/:id` and the version-test link routes. Three rules worth knowing:
   a verification present in **both** versions is one record, so its definition is
-  rendered once across both panes and written by a single `PUT /tests/:id`; and
+  rendered once across both panes and written by a single `PUT /tests/:id`;
   membership changes are **staged** until Save, then applied *before* the version
   PUT so a save that both adds a verification and freezes the version does not
-  refuse its own additions.
+  refuse its own additions; and nothing that belongs to the **link** rather than
+  to the version or the definition is shown - `versionTests.configurations` and
+  `assignedTo` are persisted and API-writable but surface nowhere else in the app,
+  so editing them here would be an effect with no visible cause. The preview omits
+  the setups' Status/Tester columns and coverage bar for the same reason: those
+  live on the definition and are not either version's result.
 
 With no parameters, the route shows both pickers.
 

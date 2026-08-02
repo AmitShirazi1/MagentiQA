@@ -3,8 +3,9 @@
  *
  * The second mode of the Compare tab. Where pages/compare.js lines up two
  * verification DEFINITIONS, this lines up two VERSIONS: their name, workflow
- * state and baseline setup, and the verifications they contain with each one's
- * tags, type, per-link configuration and assignee.
+ * state and baseline setup, and the verifications each one contains with their
+ * titles, tags and type. Every verification also carries a disclosure that opens
+ * a read-only preview of the rest of it - description, setups and steps.
  *
  * It exists because a version's scope is inherited wholesale from its
  * predecessor and then drifts - verifications are added, dropped, retagged,
@@ -14,11 +15,11 @@
  * Design notes worth knowing before changing anything here:
  *
  *  - THE MODEL IS TRUTH, not the DOM. Every editor writes straight into `_cv`
- *    (cvSetField / cvSetDef / cvSetLink), so a structural re-render can rebuild
- *    the whole section from state without losing a keystroke. This is the
- *    opposite of pages/compare.js, which reads its steps back out of the DOM -
- *    that screen reuses a shared step component it does not own, this one owns
- *    every field it renders.
+ *    (cvSetField / cvSetDef), so a structural re-render can rebuild the whole
+ *    section from state without losing a keystroke. This is the opposite of
+ *    pages/compare.js, which reads its steps back out of the DOM - that screen
+ *    reuses a shared step component it does not own, this one owns every field
+ *    it renders.
  *
  *  - A SHARED DEFINITION IS RENDERED ONCE. Two versions of the same project link
  *    the very same rows in `tests`, so a verification present on both sides has
@@ -41,7 +42,10 @@
  * Everything writes through endpoints that already exist - the version PUT, the
  * definition PUT, and the version-test link routes - so a save from here is
  * audited exactly like the same edit made from the Edit Version modal or the
- * version view.
+ * version view. Nothing that belongs to the LINK rather than to the version or
+ * the definition is shown: `configurations` and `assignedTo` exist on the join
+ * row but surface nowhere else in the app, so editing them here would have been
+ * an effect with no visible cause.
  */
 
 // The version's own editable fields. `status` is a select, the rest are the
@@ -107,9 +111,8 @@ async function renderVersionCompare(params = {}) {
  * once alongside and joined by id to feed the "In versions" cell.
  */
 async function cvLoad(leftId, rightId, opts = {}) {
-  const [projects, users, catalogue, allVersions] = await Promise.all([
+  const [projects, catalogue, allVersions] = await Promise.all([
     API.projects.list(),
-    API.users().catch(() => []),
     API.tests.list(),
     cvLoadAllVersions(),
   ]);
@@ -148,10 +151,10 @@ async function cvLoad(leftId, rightId, opts = {}) {
     left:  cvMakeSide('left', 'L', L, projectById),
     right: cvMakeSide('right', 'R', R, projectById),
     defs, defsOrig, testsById,
-    // Deactivated accounts stay out of the picker, but one that is already
-    // assigned must remain selectable or saving the row would silently unassign.
-    users: users.filter(u => u.active !== false),
     align: [],
+    // Which definitions have their preview open; carried across a reload so a
+    // save doesn't collapse everything the reader had expanded.
+    openPreviews: opts.openPreviews || new Set(),
     diffsOnly: opts.diffsOnly ?? _cv?.diffsOnly ?? false,
     cursor: -1,
     total: 0,
@@ -188,9 +191,6 @@ function cvMakeItem(vt) {
     testId: vt.test.testId || '',
     vtStatus: vt.status || 'NOT_STARTED',
     executionCount: vt.executionCount || 0,
-    configurations: vt.configurations || '',
-    assignedTo: vt.assignedTo || '',
-    orig: { configurations: vt.configurations || '', assignedTo: vt.assignedTo || '' },
     pendingAdd: false,
     pendingRemove: false,
   };
@@ -206,9 +206,6 @@ function cvStagedItem(src) {
     testId: src.testId,
     vtStatus: 'NOT_STARTED',
     executionCount: 0,
-    configurations: '',
-    assignedTo: '',
-    orig: { configurations: '', assignedTo: '' },
     pendingAdd: true,
     pendingRemove: false,
   };
@@ -443,13 +440,6 @@ function cvRefreshStatusBadge(side) {
   if (host) host.innerHTML = badge(side.fields.status);
 }
 
-function cvSetLink(key, uid, field, value) {
-  const item = _cv[key].items.find(i => i.uid === uid);
-  if (!item) return;
-  item[field] = value;
-  cvOnEdit();
-}
-
 function cvFieldKey(e, el) { if (e.key === 'Enter' && el.dataset.single) e.preventDefault(); }
 
 // ── Section 1: the version's own fields ───────────────────────────────────────
@@ -615,16 +605,18 @@ function cvSideCellHtml(side, item) {
   return `<div class="cv-side ${cvStateClass(item)}">
     ${cvHeadlineHtml(item, true)}
     ${cvDefBlockHtml(item.testDefId)}
-    ${cvLinkFieldsHtml(side, item)}
+    ${cvVersionsCellHtml(item)}
+    ${cvPreviewHtml(item.testDefId)}
   </div>`;
 }
 
-/** The per-side strip of a shared-definition row: only what the LINK owns. The
+/** The per-side strip of a shared-definition row: the definition itself is
+ *  rendered once above, so this is only what belongs to THIS version's link. The
  *  Test ID is left to the row label, which is where one shared value belongs. */
 function cvSideStripHtml(side, item) {
   return `<div class="cv-side ${cvStateClass(item)}">
     ${cvHeadlineHtml(item, false)}
-    ${cvLinkFieldsHtml(side, item)}
+    ${cvVersionsCellHtml(item)}
   </div>`;
 }
 
@@ -642,8 +634,14 @@ function cvHeadlineHtml(item, withId) {
   // executions, so it is context - never editable, and never counted as a
   // difference (two versions differing in results is the normal case).
   const verdict = item.pendingAdd ? '' : badge(item.vtStatus);
+  // The disclosure belongs to the definition, so a shared row opens one preview
+  // from either side and the two can never disagree about being open.
+  const open = _cv.openPreviews.has(item.testDefId);
   return `
     <div class="cv-meta">
+      <button class="vd-disclosure ${open ? 'is-open' : ''}" aria-expanded="${open}"
+              title="${open ? 'Hide' : 'Show'} this verification's content"
+              onclick="cvTogglePreview('${escJs(item.testDefId)}')">${ICONS.chevR}</button>
       ${withId ? `<span class="mono bold">${esc(item.testId)}</span>` : ''}
       ${verdict}${pill}
     </div>`;
@@ -689,39 +687,116 @@ function cvDefFieldHtml(testDefId, field, label, single, hint) {
     </div>`;
 }
 
-function cvLinkId(side, uid, field) { return `cv-link-${side.tag}-${uid}-${field}`; }
-
-/** What belongs to THIS link only, and therefore differs legitimately between
- *  two versions holding the same verification. */
-function cvLinkFieldsHtml(side, item) {
+/** Where else this verification is used - the definition's own links. */
+function cvVersionsCellHtml(item) {
   const test = _cv.testsById.get(item.testDefId);
-  const disabled = item.pendingRemove ? 'disabled' : '';
   return `
     <div class="cv-fields">
-      <div class="cv-fieldrow">
-        <label for="${cvLinkId(side, item.uid, 'configurations')}">Configuration<span class="label-hint">this version only</span></label>
-        <div class="cmp-field">
-          <div class="cmp-underlay" aria-hidden="true"></div>
-          <textarea id="${cvLinkId(side, item.uid, 'configurations')}" rows="1" ${disabled}
-            aria-label="Configuration of ${esc(item.testId)} in ${esc(side.origFields.name)}"
-            oninput="cvSetLink('${side.key}','${escJs(item.uid)}','configurations',this.value); autoGrowStep(this)"
-          >${esc(item.configurations)}</textarea>
-        </div>
-      </div>
-      <div class="cv-fieldrow">
-        <label for="${cvLinkId(side, item.uid, 'assignedTo')}">Assigned to<span class="label-hint">this version only</span></label>
-        <select id="${cvLinkId(side, item.uid, 'assignedTo')}" ${disabled}
-                onchange="cvSetLink('${side.key}','${escJs(item.uid)}','assignedTo',this.value)">
-          <option value="">Unassigned</option>
-          ${_cv.users.map(u => `<option value="${esc(u.id)}" ${u.id === item.assignedTo ? 'selected' : ''}
-            >${esc(u.name || u.username || u.email || u.id)}</option>`).join('')}
-        </select>
-      </div>
       <div class="cv-fieldrow">
         <label>In versions</label>
         <div class="cv-linkscell">${linkedVersionsCell(test?.links || [])}</div>
       </div>
     </div>`;
+}
+
+// ── Preview: the verification's content, read-only ────────────────────────────
+
+/**
+ * The rest of the verification, behind the row's disclosure - description, the
+ * definition's own meta fields, its setups and its steps.
+ *
+ * Everything here is already in hand: the catalogue read at load time carries
+ * each definition's steps and setups, so opening a preview costs no request.
+ * It is deliberately read-only - the diff edits what two versions disagree
+ * about, and this is the context for judging that, not another editor.
+ */
+function cvPreviewHtml(testDefId) {
+  const open = _cv.openPreviews.has(testDefId);
+  return `<div class="cv-preview ${open ? '' : 'hidden'}" id="cv-prev-${testDefId}">
+    ${open ? cvPreviewBodyHtml(testDefId) : ''}
+  </div>`;
+}
+
+function cvPreviewBodyHtml(testDefId) {
+  const test = _cv.testsById.get(testDefId);
+  if (!test) return '<p class="text-muted text-sm">This verification is no longer in the library.</p>';
+
+  const meta = [
+    ['Configuration', test.configuration],
+    ['Files', test.files],
+    ['Pre conditions', test.preconditions],
+    ['Notes', test.notes],
+  ].filter(([, v]) => v).map(([k, v]) => `
+    <div class="cv-prev-field"><label>${k}</label><div>${esc(v)}</div></div>`).join('');
+
+  const steps = (test.steps || []).map((s, i) => `
+    <tr><td class="mono">${s.order || i + 1}</td><td>${esc(s.action)}</td>
+        <td class="text-secondary">${esc(s.expectedResult || '-')}</td></tr>`).join('');
+
+  return `
+    ${test.description ? `<p class="cv-prev-desc">${esc(test.description)}</p>` : ''}
+    ${meta}
+    ${test.type === 'SETUP_TRACKED' ? `
+      <h4 class="cv-prev-head">Setups <span class="label-hint">what this verification runs against</span></h4>
+      ${cvPreviewSetupsHtml(test)}` : ''}
+    ${steps ? `
+      <h4 class="cv-prev-head">Steps</h4>
+      <div class="cv-prev-scroll">
+        <table class="steps-table">
+          <thead><tr><th>#</th><th>Action</th><th>Expected Result</th></tr></thead>
+          <tbody>${steps}</tbody>
+        </table>
+      </div>` : '<p class="text-muted text-sm">No steps defined.</p>'}`;
+}
+
+/**
+ * The setups table, DESCRIPTIVE columns only.
+ *
+ * Deliberately not setupMatrixHtml(): that renders the tracker's **Status** and
+ * **Tester Name** columns and a coverage bar above them, and all three come off
+ * the definition's own setup rows - which are shared by every version linking it.
+ * On a screen whose whole subject is what two versions hold differently, a
+ * "9/9 passed" bar sitting inside one side's row reads as that version's result
+ * when it is nothing of the kind. Each version's real verdict is the badge on the
+ * row above; here we show only what the setup *is*.
+ */
+function cvPreviewSetupsHtml(test) {
+  const cols = test.setupColumns || [], setups = test.setups || [];
+  if (!cols.length || !setups.length) return '<p class="text-muted text-sm">No setups defined.</p>';
+  const skip = new Set([statusColIndex(cols), testerColIndex(cols)].filter(i => i >= 0));
+  const shown = cols.map((c, ci) => ({ c, ci })).filter(({ ci }) => !skip.has(ci));
+  if (!shown.length) return '<p class="text-muted text-sm">No descriptive setup columns.</p>';
+  return `
+    <div class="cv-prev-scroll">
+      <table class="steps-table">
+        <thead><tr>${shown.map(({ c }) => `<th>${esc(c)}</th>`).join('')}</tr></thead>
+        <tbody>${setups.map(s => `<tr>${shown.map(({ c }) =>
+          `<td>${esc((s.data && s.data[c]) || '')}</td>`).join('')}</tr>`).join('')}</tbody>
+      </table>
+    </div>`;
+}
+
+/**
+ * Open or close a definition's preview. The panel is filled on first open rather
+ * than up front - a version with ninety verifications would otherwise render
+ * ninety steps tables nobody asked for - and the open set lives on `_cv`, so the
+ * state survives a structural re-render.
+ */
+function cvTogglePreview(testDefId) {
+  const open = !_cv.openPreviews.has(testDefId);
+  if (open) _cv.openPreviews.add(testDefId); else _cv.openPreviews.delete(testDefId);
+
+  // A shared definition is one record shown on both sides; both panels follow.
+  document.querySelectorAll(`[id="cv-prev-${CSS.escape(testDefId)}"]`).forEach(panel => {
+    if (open && !panel.innerHTML.trim()) panel.innerHTML = cvPreviewBodyHtml(testDefId);
+    panel.classList.toggle('hidden', !open);
+  });
+  for (const btn of document.querySelectorAll(`#cv-tests .vd-disclosure`)) {
+    if (!btn.getAttribute('onclick')?.includes(testDefId)) continue;
+    btn.classList.toggle('is-open', open);
+    btn.setAttribute('aria-expanded', String(open));
+    btn.title = `${open ? 'Hide' : 'Show'} this verification's content`;
+  }
 }
 
 /**
@@ -930,7 +1005,7 @@ function cvRestoreFocus(f) {
 function cvRowText(item) {
   if (!item) return '';
   const d = _cv.defs.get(item.testDefId) || {};
-  return [d.title || '', d.tags || '', d.type || 'STANDARD', item.configurations || '', item.assignedTo || ''].join('\n');
+  return [d.title || '', d.tags || '', d.type || 'STANDARD'].join('\n');
 }
 
 function cvDecorate() {
@@ -961,8 +1036,8 @@ function cvDecorate() {
       : diffKey(cvRowText(li)) === diffKey(cvRowText(ri)) ? 'same' : 'changed';
     n += cmpMarkRow(row, kind, n);
 
-    // A shared definition has one editor per field, so there is nothing to
-    // highlight; only the per-link fields can diverge.
+    // A shared definition has ONE editor per field - there are no two values to
+    // highlight against each other.
     const shared = li && ri && li.testDefId === ri.testDefId;
     if (li && ri && !shared) {
       for (const field of ['title', 'tags']) {
@@ -972,12 +1047,6 @@ function cvDecorate() {
         cmpPaintUnderlay(document.getElementById(cvDefId(li.testDefId, field)), ops, 'left');
         cmpPaintUnderlay(document.getElementById(cvDefId(ri.testDefId, field)), ops, 'right');
       }
-    }
-    if (li && ri) {
-      const ops = diffNorm(li.configurations) === diffNorm(ri.configurations)
-        ? null : diffWordOps(li.configurations, ri.configurations);
-      cmpPaintUnderlay(document.getElementById(cvLinkId(_cv.left, li.uid, 'configurations')), ops, 'left');
-      cmpPaintUnderlay(document.getElementById(cvLinkId(_cv.right, ri.uid, 'configurations')), ops, 'right');
     }
   });
 
@@ -997,8 +1066,6 @@ function cvSnapshot(side) {
   return {
     fields: { ...side.fields, name: (side.fields.name || '').trim() },
     defs: defIds.map(id => [id, cvCanonDef(_cv.defs.get(id))]),
-    links: side.items.filter(i => i.vtId && !i.pendingRemove)
-      .map(i => [i.vtId, (i.configurations || '').trim(), i.assignedTo || '']).sort(),
     adds: side.items.filter(i => i.pendingAdd).map(i => i.testDefId).sort(),
     removes: side.items.filter(i => i.pendingRemove && i.vtId).map(i => i.vtId).sort(),
   };
@@ -1009,8 +1076,6 @@ function cvOrigSnapshot(side) {
   return {
     fields: { ...side.origFields, name: (side.origFields.name || '').trim() },
     defs: defIds.map(id => [id, cvCanonDef(_cv.defsOrig.get(id))]),
-    links: side.items.filter(i => i.vtId)
-      .map(i => [i.vtId, (i.orig.configurations || '').trim(), i.orig.assignedTo || '']).sort(),
     adds: [],
     removes: [],
   };
@@ -1037,7 +1102,7 @@ function cvRefreshDirty(side) {
  *  the Save both button, so it promises exactly what it does. */
 function cvChangeCount(keys) {
   const plan = cvPlan(keys);
-  return plan.defs.length + plan.links.length + plan.removes.length + plan.adds.length + plan.versions.length;
+  return plan.defs.length + plan.removes.length + plan.adds.length + plan.versions.length;
 }
 
 function cvHasUnsavedWork() { return !!_cv && (_cv.left.dirty || _cv.right.dirty); }
@@ -1091,7 +1156,7 @@ function cvChangeSide(key) {
  * produce two audit entries for one edit.
  */
 function cvPlan(keys) {
-  const plan = { defs: [], links: [], removes: [], adds: [], versions: [] };
+  const plan = { defs: [], removes: [], adds: [], versions: [] };
   if (!_cv) return plan;
 
   const seenDef = new Set();
@@ -1116,12 +1181,6 @@ function cvPlan(keys) {
 
   for (const key of keys) {
     const side = _cv[key];
-    for (const item of side.items) {
-      if (!item.vtId || item.pendingRemove) continue;
-      const cfg = (item.configurations || '').trim(), who = item.assignedTo || '';
-      if (cfg === (item.orig.configurations || '').trim() && who === (item.orig.assignedTo || '')) continue;
-      plan.links.push({ side, item, payload: { configurations: cfg, assignedTo: who || null } });
-    }
     for (const item of side.items) {
       if (item.pendingRemove && item.vtId) plan.removes.push({ side, item });
       if (item.pendingAdd) plan.adds.push({ side, item });
@@ -1183,7 +1242,7 @@ function cvSaveBoth() {
  */
 async function cvRunSave(keys) {
   const plan = cvPlan(keys);
-  const total = plan.defs.length + plan.links.length + plan.removes.length + plan.adds.length + plan.versions.length;
+  const total = plan.defs.length + plan.removes.length + plan.adds.length + plan.versions.length;
   if (!total) return;
 
   const { lines, notes } = cvImpact(plan);
@@ -1210,20 +1269,12 @@ async function cvRunSave(keys) {
       savedDefIds.add(d.testDefId);
       wrote++;
     }
-    for (const l of plan.links) {
-      await API.put(`/tests/version/${l.side.version.id}/${l.item.vtId}`, l.payload);
-      wrote++;
-    }
     for (const r of plan.removes) {
       await API.tests.removeFromVersion(r.side.version.id, r.item.vtId);
       wrote++;
     }
     for (const a of plan.adds) {
-      await API.tests.addToVersion(a.side.version.id, {
-        testDefId: a.item.testDefId,
-        configurations: (a.item.configurations || '').trim(),
-        assignedTo: a.item.assignedTo || null,
-      });
+      await API.tests.addToVersion(a.side.version.id, { testDefId: a.item.testDefId });
       wrote++;
     }
     for (const v of plan.versions) {
@@ -1255,11 +1306,12 @@ async function cvReloadAll({ defIds = new Set(), sides = new Set() } = {}) {
     left: cvKeepOf(_cv.left),
     right: cvKeepOf(_cv.right),
     diffsOnly: _cv.diffsOnly,
+    openPreviews: new Set(_cv.openPreviews),
   };
   const leftId = _cv.left.version.id, rightId = _cv.right.version.id;
 
   try {
-    await cvLoad(leftId, rightId, { diffsOnly: keep.diffsOnly });
+    await cvLoad(leftId, rightId, { diffsOnly: keep.diffsOnly, openPreviews: keep.openPreviews });
   } catch (err) {
     toast(err.message, 'error');
     return;
@@ -1287,8 +1339,6 @@ function cvKeepOf(side) {
   return {
     fields: { ...side.fields },
     origFields: { ...side.origFields },
-    links: side.items.filter(i => i.vtId)
-      .map(i => ({ vtId: i.vtId, configurations: i.configurations, assignedTo: i.assignedTo, orig: { ...i.orig } })),
     removes: side.items.filter(i => i.pendingRemove && i.vtId).map(i => i.vtId),
     adds: side.items.filter(i => i.pendingAdd).map(i => ({ testDefId: i.testDefId, testId: i.testId })),
   };
@@ -1298,12 +1348,7 @@ function cvApplyKeep(side, keep) {
   for (const f of Object.keys(side.fields)) {
     if (keep.fields[f] !== keep.origFields[f]) side.fields[f] = keep.fields[f];
   }
-  const byVt = new Map(keep.links.map(l => [l.vtId, l]));
   for (const item of side.items) {
-    const was = byVt.get(item.vtId);
-    if (!was) continue;
-    if (was.configurations !== was.orig.configurations) item.configurations = was.configurations;
-    if (was.assignedTo !== was.orig.assignedTo) item.assignedTo = was.assignedTo;
     if (keep.removes.includes(item.vtId)) item.pendingRemove = true;
   }
   // A staged add that the server now holds (someone saved it) is no longer

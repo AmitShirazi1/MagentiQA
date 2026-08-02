@@ -570,8 +570,16 @@ nothing is ever reported as merely "moved".
 Each row shows the verification's **Test ID**, its result **in that version**
 (read-only - it is derived from signed runs, and two versions differing in results
 is normal, so it never counts as a difference), its **title**, **tags** and
-**type**, the **configuration** and **assignee** recorded for it *in that version*,
-and the other versions it appears in.
+**type**, and the other versions it appears in.
+
+**Seeing the whole verification.** The **▸** arrow beside each Test ID expands a
+read-only preview of the rest of it: description, configuration, pre-conditions,
+notes, its setups, and its steps. It opens instantly - the content is already
+loaded - and long tables scroll inside the preview rather than stretching the row.
+Open as many as you like; they stay open while you work, and across a save. The
+preview shows what the verification *is*, not how it went: per-setup Status and
+Tester are left out because they belong to the definition and are not either
+version's result. That result is the badge on the row itself.
 
 > **One record, two versions.** When the same verification is in both versions -
 > the usual case for two versions of one project - its title, tags and type are
