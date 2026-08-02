@@ -412,6 +412,13 @@ function badge(status) {
 // that is how a link added to the wrong version is undone.
 const FROZEN_VERSION_STATES = ['VERIFIED', 'RELEASED', 'OBSOLETE'];
 
+/** The five workflow states, in order, with the labels every state picker uses.
+ *  Mirrors VERSION_STATE_LABELS in lib/versions.js. */
+const VERSION_STATE_LABELS = {
+  DRAFT: 'Draft', IN_VERIFICATION: 'In Verification',
+  VERIFIED: 'Verified', RELEASED: 'Released', OBSOLETE: 'Obsolete',
+};
+
 /** True when this version's verification scope is closed. */
 function isVersionFrozen(version) {
   return !!version && FROZEN_VERSION_STATES.includes(version.status);

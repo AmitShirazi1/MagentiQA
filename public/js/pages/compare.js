@@ -64,6 +64,11 @@ let _cmpHeightFrame = null;
 // ── Entry point ───────────────────────────────────────────────────────────────
 
 async function renderCompare(params = {}) {
+  // The Compare tab has two modes and one route; which one is asked for is
+  // carried by the parameter names, so a bookmarked comparison of either kind
+  // reopens as itself. See pages/compareVersions.js.
+  if (params.leftVersion || params.rightVersion) return renderVersionCompare(params);
+
   const el = document.getElementById('page-compare');
   el.innerHTML = skeletonPage();
   document.querySelectorAll('.page').forEach(p => { p.classList.remove('active'); p.classList.add('hidden'); });
@@ -78,7 +83,8 @@ async function renderCompare(params = {}) {
   if (leftId === rightId) {
     el.innerHTML = cmpShellHtml(emptyState('Pick two different verifications',
       'A verification is always identical to itself - choose a second one to compare it against.',
-      { action: { label: 'Choose verifications', onclick: `navigate('compare')` } }));
+      { action: { label: 'Choose verifications', onclick: `navigate('compare')` } }),
+      { title: 'Compare Verifications', subtitle: 'Line two verifications up side by side, and edit either one in place.' });
     return;
   }
 
@@ -138,28 +144,35 @@ function cmpFieldsOf(test) {
   };
 }
 
-// ── Picker (no pair chosen yet) ───────────────────────────────────────────────
+// ── Picker (nothing chosen yet) ───────────────────────────────────────────────
+// Both modes are offered here, side by side, because "compare" is one question
+// asked at two levels - which two verifications, or which two versions.
 
 let _cmpPickerAll = null;
 
 async function cmpRenderPicker(el, params) {
   el.innerHTML = cmpShellHtml(`
-    <div class="cmp-picker">
-      <p class="text-muted">Choose two verifications to compare. Their fields, steps and setups are
-        lined up side by side, and you can edit either one from that screen.</p>
-      <div class="cmp-picker-grid">
-        ${['left', 'right'].map(s => `
-          <div class="field-group">
-            <label for="cmp-pick-${s}">${s === 'left' ? 'Left' : 'Right'}</label>
-            <input type="text" class="cmp-pick-filter" id="cmp-pick-${s}-filter" placeholder="Filter by ID, title or tag…"
-                   oninput="cmpFilterPicker('${s}')">
-            <select id="cmp-pick-${s}" size="10" onchange="cmpPickerChanged()"></select>
-          </div>`).join('')}
+    <div class="cmp-picker cmp-picker-cards">
+      <div class="cmp-picker-card">
+        <h3 class="cmp-section-title">Compare verifications</h3>
+        <p class="text-muted">Choose two verifications. Their fields, steps and setups are lined up
+          side by side, and you can edit either one from that screen.</p>
+        <div class="cmp-picker-grid">
+          ${['left', 'right'].map(s => `
+            <div class="field-group">
+              <label for="cmp-pick-${s}">${s === 'left' ? 'Left' : 'Right'}</label>
+              <input type="text" class="cmp-pick-filter" id="cmp-pick-${s}-filter" placeholder="Filter by ID, title or tag…"
+                     oninput="cmpFilterPicker('${s}')">
+              <select id="cmp-pick-${s}" size="10" onchange="cmpPickerChanged()"></select>
+            </div>`).join('')}
+        </div>
+        <div class="btn-row">
+          <button class="btn-primary is-disabled" id="cmp-pick-go" onclick="cmpPickerGo()">${ICONS.arrowR} Compare</button>
+        </div>
       </div>
-      <div class="btn-row">
-        <button class="btn-primary is-disabled" id="cmp-pick-go" onclick="cmpPickerGo()">${ICONS.arrowR} Compare</button>
-      </div>
+      ${cvPickerCardHtml()}
     </div>`);
+  cvPickerInit(params);
   try {
     if (!_cmpPickerAll) _cmpPickerAll = await API.tests.list();
     if (!document.getElementById('cmp-pick-left')) return;   // navigated away mid-load
@@ -205,12 +218,15 @@ function cmpPickerGo() {
 
 // ── Page chrome ───────────────────────────────────────────────────────────────
 
-function cmpShellHtml(body) {
+/** The page frame both modes share when there is no diff to show yet - the
+ *  picker, and the "you chose the same thing twice" states. */
+function cmpShellHtml(body, opts = {}) {
   return `
     <div class="page-header">
       <a class="back-link" href="#/tests" onclick="navigate('tests');return false">${ICONS.arrowL} Verifications</a>
-      <h1>Compare Verifications</h1>
-      <p class="subtitle">Line two verifications up side by side, and edit either one in place.</p>
+      <h1>${esc(opts.title || 'Compare')}</h1>
+      <p class="subtitle">${esc(opts.subtitle
+        || 'Line two verifications, or two versions, up side by side - and edit either one in place.')}</p>
     </div>
     <div class="page-body">${body}</div>`;
 }
@@ -1178,23 +1194,30 @@ function cmpUrlParams() {
   return p;
 }
 
-/** Step to the next/previous difference and put it on screen. */
-function cmpJump(dir) {
-  if (!_cmp || !_cmp.total) return;
+/**
+ * Step to the next/previous difference and put it on screen.
+ *
+ * `state` is whichever screen is mounted - the two Compare modes mark their rows
+ * the same way (data-diff-index inside #cmp-root), so the walk is shared rather
+ * than written twice. It only needs `total` and a mutable `cursor`.
+ */
+function cmpJump(dir, state) {
+  const st = state || _cmp;
+  if (!st || !st.total) return;
   const rows = [...document.querySelectorAll('#cmp-root [data-diff-index]')]
     .filter(r => r.offsetParent !== null)     // skip anything the filter is hiding
     .sort((a, b) => (+a.dataset.diffIndex) - (+b.dataset.diffIndex));
   if (!rows.length) return;
   const seen = [];
   for (const r of rows) if (!seen.some(x => x.dataset.diffIndex === r.dataset.diffIndex)) seen.push(r);
-  _cmp.cursor = (_cmp.cursor + dir + seen.length + (_cmp.cursor < 0 && dir < 0 ? 1 : 0)) % seen.length;
-  if (_cmp.cursor < 0) _cmp.cursor += seen.length;
-  const target = seen[_cmp.cursor];
+  st.cursor = (st.cursor + dir + seen.length + (st.cursor < 0 && dir < 0 ? 1 : 0)) % seen.length;
+  if (st.cursor < 0) st.cursor += seen.length;
+  const target = seen[st.cursor];
   target.scrollIntoView({ block: 'center', behavior: 'smooth' });
   document.querySelectorAll('.cmp-flash').forEach(e => e.classList.remove('cmp-flash'));
   target.classList.add('cmp-flash');
   const counter = document.getElementById('cmp-diff-count');
-  if (counter) counter.textContent = `${_cmp.cursor + 1}/${seen.length} differences`;
+  if (counter) counter.textContent = `${st.cursor + 1}/${seen.length} differences`;
 }
 
 async function cmpSwap() {

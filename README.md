@@ -211,8 +211,8 @@ public/                 Single-page app (vanilla JS, no build step)
                         content (LCS anchors, then similarity, then moves) and
                         highlights what changed inside a value. Pure, no DOM
   js/pages/*.js         One file per page: dashboard, projects, tests, compare,
-                        trackers, import, pdfArchive (Verifications Archive),
-                        approvals, audit, admin
+                        compareVersions, trackers, import, pdfArchive
+                        (Verifications Archive), approvals, audit, admin
 scripts/
   seed.js               Demo user + CI service account + sample project/version
   backup.js             CLI wrapper around lib/backup.js (npm run backup)
@@ -345,13 +345,30 @@ ID, so a renamed one silently drops its recorded runs out of the coverage rollup
 It sends `steps`/`setups` only when they actually changed, so an edit to a title
 never triggers a reset.
 
-### Comparing two verifications
+### Comparing
 
-The **Compare** screen (`public/js/pages/compare.js`, `#/compare?left=&right=`)
-puts two verification definitions side by side and lets both be edited in place.
-It adds **no endpoint**: it reads with `GET /tests/:id` and writes with
-`PUT /tests/:id`, so a save from Compare is audited exactly like a save from the
-Library. Alignment is computed client-side by `public/js/textdiff.js`.
+The **Compare** tab is one route (`#/compare`) with two modes, chosen by which
+parameters the URL carries. Both add **no endpoint of their own** - they compose
+the existing ones, so every save is audited exactly as the same edit made from the
+Library or the version view - and both get their alignment from
+`public/js/textdiff.js`, which is pure and knows nothing about either entity.
+
+- **Verifications** (`public/js/pages/compare.js`, `?left=&right=`) - two
+  definitions side by side, both editable. Reads `GET /tests/:id`, writes
+  `PUT /tests/:id`.
+- **Versions** (`public/js/pages/compareVersions.js`, `?leftVersion=&rightVersion=`) -
+  two versions side by side: name, status, baseline setup, and the verifications
+  each contains with their tags, type, per-link configuration and assignee. Reads
+  `GET /projects/:pid/versions/:vid`, `GET /tests/version/:vid` and `GET /tests`
+  (for each definition's `links`); writes `PUT /projects/:pid/versions/:vid`,
+  `PUT /tests/:id` and the version-test link routes. Its two rules worth knowing:
+  a verification present in **both** versions is one record, so its definition is
+  rendered once across both panes and written by a single `PUT /tests/:id`; and
+  membership changes are **staged** until Save, then applied *before* the version
+  PUT so a save that both adds a verification and freezes the version does not
+  refuse its own additions.
+
+With no parameters, the route shows both pickers.
 
 ### Frozen versions
 

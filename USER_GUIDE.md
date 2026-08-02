@@ -18,7 +18,7 @@ If you are setting the server up rather than using it, start with the
 4. [Dashboard](#4-dashboard)
 5. [Projects & Versions](#5-projects--versions)
 6. [The Verifications library](#6-the-verifications-library)
-7. [Comparing two verifications](#7-comparing-two-verifications)
+7. [Comparing](#7-comparing)
 8. [Setup Trackers](#8-setup-trackers)
 9. [Importing verifications](#9-importing-verifications)
 10. [Google Drive sync](#10-google-drive-sync-optional)
@@ -101,7 +101,7 @@ The left sidebar is your main navigation:
 | **Dashboard** | Status overview for a chosen version |
 | **Projects** | Create/open projects and their versions |
 | **Verifications** | The library of all test definitions |
-| **Compare** | Two verifications side by side, with their differences highlighted - editable from the same screen |
+| **Compare** | Two verifications, or two versions, side by side with their differences highlighted - editable from the same screen |
 | **Setup Trackers** | Verifications that track multiple setups/conditions |
 | **Import** | Bring in verifications from files or Google Drive |
 | **Approvals** | Review and approve/reject verification results |
@@ -312,7 +312,9 @@ From a version you can also:
   who did it and when.
 - **Edit version** - rename the version, set its workflow status, and edit the
   **Default Setup** text. (Renaming a version also renames its PDF report file,
-  which is named after the project and version.)
+  which is named after the project and version.) To change those alongside a second
+  version, and see what the two contain differently, use
+  [Compare versions](#72-comparing-two-versions) instead.
 
 ### Frozen versions
 
@@ -377,7 +379,7 @@ create it as a brand-new definition with its own ID. A duplicate copies the
 across with their details but with an empty **Status** and **Tester Name**, because
 the copy hasn't been performed anywhere yet. You can also create verifications from
 scratch, or [import](#9-importing-verifications) them in bulk. Once a copy and its
-original have drifted apart, [Compare](#7-comparing-two-verifications) shows you
+original have drifted apart, [Compare](#71-comparing-two-verifications) shows you
 exactly where.
 
 Two columns show where each definition is actually used. **Project** is the single
@@ -465,7 +467,7 @@ files, preconditions or notes never resets anything.
 
 **Bulk actions** - tick the checkbox on any rows (or the header checkbox to
 select all) and a toolbar appears: **Compare** (exactly two rows - see
-[Comparing two verifications](#7-comparing-two-verifications)), **Add to version**
+[Comparing two verifications](#71-comparing-two-verifications)), **Add to version**
 or **Remove from version**, or **Delete** the selected definitions. The version
 picker only offers versions of the project the selection already belongs to; if the
 selection spans two projects it says so and asks you to narrow it (the **Project**
@@ -474,21 +476,29 @@ anywhere yet can go to any version. Filtering or searching clears the selection.
 
 ---
 
-## 7. Comparing two verifications
+## 7. Comparing
 
-Because the catalogue grows by **Duplicate** and by re-importing the same source
-documents, it fills up with verifications that are *almost* the same. The
-**Compare** screen shows two of them side by side with their differences
-highlighted, and lets you edit either one without leaving the page.
+**Compare** in the sidebar works at two levels, and offers both as soon as you
+open it:
+
+- **Compare verifications** - two definitions side by side, for the near-duplicates
+  the catalogue accumulates through **Duplicate** and re-import.
+- **Compare versions** - two versions side by side, for seeing how a version's
+  scope has drifted from the one it was inherited from. The two may belong to
+  different projects.
+
+Either pair lives in the address bar, so any comparison can be bookmarked or
+shared. Both screens read the same way, use the same marks, and write nothing
+until you press **Save**.
+
+### 7.1 Comparing two verifications
 
 **Opening it.** Three ways, whichever suits where you are:
 
 - **Verifications library → tick exactly two rows → Compare** in the toolbar. The
   button explains itself if you have one row ticked or three.
 - **The ⇄ button on any row** ("Compare with…"), which asks for the second one.
-- **Compare in the sidebar**, which gives you two pickers.
-
-The pair lives in the address bar, so a comparison can be bookmarked or shared.
+- **Compare in the sidebar**, then the *Compare verifications* picker.
 
 **Reading it.** Fields, steps and setups are lined up in one grid: whatever is on
 row 3 of the left is opposite its counterpart on the right, so the two sides never
@@ -537,6 +547,65 @@ versions whose runs will be deleted, and notes that frozen ones keep their signe
 results. It also warns if a setup's **Test ID** is about to disappear, because runs
 recorded against that ID stop counting toward coverage. Editing only a title or
 some notes triggers no reset at all.
+
+### 7.2 Comparing two versions
+
+A new version inherits its predecessor's whole verification list, and then the two
+drift apart. This screen shows exactly how. Pick two versions from the *Compare
+versions* picker (grouped by project, and frozen versions are included - a
+Released version is usually the interesting one to compare against).
+
+**The Version section** lines up what the version itself owns: its **project**
+(read-only - a version cannot change project), its **name**, its **status** and its
+**Default setup**, with the differing words highlighted. Each side's heading links
+to its project and to the version's own page, and says how many verifications it
+holds.
+
+**The Verifications section** puts one row per verification, matched between the
+two sides. Verifications that are literally the same record always line up; the
+rest are matched on their **title**, which is what lets two projects running the
+same plan be compared at all. Order is ignored - a version's list is a set, so
+nothing is ever reported as merely "moved".
+
+Each row shows the verification's **Test ID**, its result **in that version**
+(read-only - it is derived from signed runs, and two versions differing in results
+is normal, so it never counts as a difference), its **title**, **tags** and
+**type**, the **configuration** and **assignee** recorded for it *in that version*,
+and the other versions it appears in.
+
+> **One record, two versions.** When the same verification is in both versions -
+> the usual case for two versions of one project - its title, tags and type are
+> shown **once**, in a band across both panes, marked *"Shared definition"*. There
+> is only one such record in the system: editing it here changes it in every
+> version that links it, and the confirmation before saving names them.
+
+**Changing what a version contains.** The **→** / **←** button on a one-sided row
+adds that verification to the other version, and the bin removes it. Neither
+happens immediately: the row is marked *"will be added"* or *"will be removed"*
+with an undo arrow, and only **Save** writes it. Removing is destructive - it
+deletes that version's recorded executions, signatures, evidence and drafts for
+that verification - so the confirmation names each one and its run count.
+
+Two cases where adding is not offered, both explained in place:
+
+- **The target version is frozen.** Verified, Released and Obsolete versions have a
+  closed scope, so the arrow is greyed out with the reason in its tooltip.
+- **The two versions are in different projects.** A verification belongs to exactly
+  one project, so it can never be linked into the other one. The arrow instead
+  reads **Duplicate into ⟨project⟩**, which opens the usual Duplicate form with
+  that version already selected - creating a *new* verification there, with its own
+  Test ID and no recorded results.
+
+**Going deeper.** Where two sides hold genuinely different verifications, **Compare
+in detail** opens the verification comparison for that pair, with its steps and
+setups.
+
+**Saving.** As on the verification screen, a dot marks a side with unsaved changes,
+**Save both** counts exactly how many writes it will make, and leaving asks first.
+Additions are applied before the version's own change, so a save that both adds a
+verification and moves the version to Released does not refuse its own addition.
+Moving a version into a frozen state is confirmed too, since it closes that
+version's scope for good.
 
 ---
 

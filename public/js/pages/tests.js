@@ -542,7 +542,7 @@ async function openTestContentModal(vtId, versionId) {
 
 async function openEditVersionModal(projectId, versionId) {
   const v = await API.projects.getVersion(projectId, versionId);
-  const labels = { DRAFT: 'Draft', IN_VERIFICATION: 'In Verification', VERIFIED: 'Verified', RELEASED: 'Released', OBSOLETE: 'Obsolete' };
+  const labels = VERSION_STATE_LABELS;
   openModal('Edit Version', `
     <div class="field-group">
       <label for="vs-name">Version Name</label>
@@ -1212,12 +1212,19 @@ async function submitBulkVersion(mode) {
 // Status / Tester (see the onOpen hook) - carrying the source's verdicts over
 // would show them as this version's results in the report, signed by a tester who
 // never ran the copy.
+//
+// opts.linkVersion  { projectId, versionId } to open the link picker already
+//                   pointing at that version (Compare Versions duplicates a
+//                   verification straight into the other project this way).
+// opts.onCreated    called with the new definition instead of the library
+//                   refresh, for callers that own the screen underneath.
 function openNewTestModal(opts = {}) {
   const src = opts.source || null;
   const presetTracked = opts.type === 'SETUP_TRACKED' || src?.type === 'SETUP_TRACKED';
   // Definition fields the form doesn't show (imported/API-only) - carried through
   // a duplicate rather than silently dropped. See createTest.
   _ntCarryFields = src ? { objective: src.objective || '', setup: src.setup || '' } : null;
+  _ntOnCreated = opts.onCreated || null;
   const v = {
     title:   src?.title || '',
     path:    src?.path || '',
@@ -1319,7 +1326,7 @@ function openNewTestModal(opts = {}) {
         renderSetupEditor('nt-setup-editor');
       }
       validateNewTest();
-      loadNtLinkTargets();
+      loadNtLinkTargets('nt', { preselect: opts.linkVersion });
     } });
 }
 
@@ -1327,6 +1334,11 @@ function openNewTestModal(opts = {}) {
 // arrive by import or API). Set by openNewTestModal, merged in createTest, null
 // for a fresh create.
 let _ntCarryFields = null;
+
+// What to do once the definition exists, when the caller owns the screen behind
+// the modal and must not have the library rendered over it. Set by
+// openNewTestModal, consumed (and cleared) by createTest.
+let _ntOnCreated = null;
 
 // A verification is identified by its Test ID (VT-0001, VT-0002, ...), which the
 // server assigns and which is unique by construction. No combination of title and
@@ -1387,9 +1399,17 @@ async function loadNtLinkTargets(prefix = 'nt', opts = {}) {
     // Only projects with at least one still-open version can be linked to.
     let linkable = projects.filter(p => (_ntLinkVersions[p.id] || []).length);
     if (opts.restrictProjectId) linkable = linkable.filter(p => p.id === opts.restrictProjectId);
+    const want = opts.preselect;
+    const preselect = want && linkable.some(p => p.id === want.projectId)
+      && (_ntLinkVersions[want.projectId] || []).some(v => v.id === want.versionId) ? want : null;
     projSel.innerHTML = `<option value="">Don't link to a version</option>` +
-      linkable.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+      linkable.map(p => `<option value="${p.id}" ${preselect?.projectId === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
     ntLinkProjectChanged(prefix);
+    // Only after the version dropdown has been repopulated for that project.
+    if (preselect) {
+      const verSel = document.getElementById(`${prefix}-link-version`);
+      if (verSel) verSel.value = preselect.versionId;
+    }
   } catch { /* leave the default "Don't link" option in place */ }
 }
 
@@ -2026,6 +2046,11 @@ async function createTest() {
   const linkVersionName = document.getElementById('nt-link-version')?.selectedOptions?.[0]?.textContent || 'that version';
   if (linkVersionId && !await confirmSameTitleInVersion(linkVersionId, title, linkVersionName)) return;
 
+  // A caller that owns the screen behind this modal refreshes itself; everyone
+  // else falls back to re-rendering the library.
+  const onCreated = _ntOnCreated;
+  const settle = (created) => { _ntOnCreated = null; if (onCreated) onCreated(created); else afterTestMutation(); };
+
   try {
     const created = await API.tests.create(payload);
     if (linkVersionId && created?.id) {
@@ -2036,13 +2061,13 @@ async function createTest() {
         // verification and tell the user rather than swallowing it.
         closeModal();
         toast(`Verification created, but linking to the version failed: ${err.message}`, 'error');
-        afterTestMutation();
+        settle(created);
         return;
       }
     }
     closeModal();
     toast(linkVersionId ? 'Verification created and linked to the version' : 'Verification created', 'success');
-    afterTestMutation();
+    settle(created);
   } catch (err) { toast(err.message, 'error'); }
 }
 

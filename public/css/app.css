@@ -2333,10 +2333,88 @@ kbd {
   background: var(--info-dim); border: 1px solid var(--info); color: var(--text-secondary);
 }
 
-/* ── Picker (reached from the sidebar with no pair chosen) ─────────────────── */
+/* ── Picker (reached from the sidebar with nothing chosen) ─────────────────── */
+/* Both modes are offered at once, so the choice of level is made by picking, not
+   by finding a toggle first. */
 .cmp-picker { display: flex; flex-direction: column; gap: 16px; max-width: 900px; }
+.cmp-picker-cards { gap: 26px; }
+.cmp-picker-card { display: flex; flex-direction: column; gap: 12px; }
+.cmp-picker-card + .cmp-picker-card { padding-top: 22px; border-top: 1px solid var(--border-subtle); }
 .cmp-picker-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 .cmp-pick-filter { margin-bottom: 6px; }
+
+/* ── Compare versions ───────────────────────────────────────────────────────
+   Same grid, same marks, same underlays as the verification diff - what differs
+   is that one row is a whole verification rather than a single value, and that a
+   verification present in both versions is ONE record, so its definition is
+   rendered once across both panes instead of twice. */
+
+.cv-selectcell { display: flex; align-items: center; gap: 8px; padding-top: 2px; }
+.cv-selectcell select { flex: 1; min-width: 0; }
+
+.cv-rowlabel { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.cv-drill { padding: 2px 6px; }
+.cv-drill svg { width: 12px; height: 12px; }
+
+.cv-vrow { padding-top: 8px; padding-bottom: 8px; }
+.cv-vrow + .cv-vrow { border-top: 1px solid var(--border-subtle); }
+
+.cv-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cv-side-void {
+  align-items: center; justify-content: center; min-height: 60px;
+  border: 1px dashed var(--border-subtle); border-radius: var(--radius);
+}
+/* A staged change is visible but not yet true, so it reads as provisional
+   rather than done - the row is still editable and still undoable. */
+.cv-side.is-pending-add { opacity: 0.85; }
+.cv-side.is-pending-remove { opacity: 0.55; }
+.cv-side.is-pending-remove .cv-meta .mono { text-decoration: line-through; }
+
+.cv-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cv-pill {
+  font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px;
+  text-transform: uppercase; letter-spacing: 0.03em;
+}
+.cv-pill-add    { color: var(--pass); background: var(--pass-dim); }
+.cv-pill-remove { color: var(--fail); background: var(--fail-dim); }
+
+.cv-fields { display: flex; flex-direction: column; gap: 6px; }
+.cv-fieldrow { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; align-items: start; }
+/* Same auto-growing box as the verification diff's field cells - the rule there
+   is scoped to .cmp-cell, and these sit in their own field rows. Without this
+   they inherit the global 80px textarea floor and every one-line title becomes a
+   block of empty space. */
+.cv-fieldrow .cmp-field > textarea {
+  min-height: 0; padding: 8px 10px; font-size: 13px; line-height: 1.5;
+  resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: break-word;
+}
+.cv-fieldrow > label { font-size: 12px; color: var(--text-muted); padding-top: 8px; }
+.cv-fieldrow > label .label-hint { display: block; }
+.cv-typecell { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 5px; }
+.cv-linkscell { padding-top: 4px; }
+
+/* The shared-definition band spans both panes AND the gutter between them: it is
+   one record, and splitting it down the middle would imply two. */
+.cv-vrow-shared > .cv-shared {
+  grid-column: 2 / 5;
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 8px 10px; margin-bottom: 6px;
+  border-radius: var(--radius); background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+.cv-shared-note { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.cv-shared-note svg { width: 12px; height: 12px; flex-shrink: 0; }
+.cv-vrow-shared > .cv-col-l { grid-column: 2; }
+.cv-vrow-shared > .cv-col-g { grid-column: 3; }
+.cv-vrow-shared > .cv-col-r { grid-column: 4; }
+
+/* An arrow the server would refuse is shown, not hidden - the tooltip is the
+   whole point, and a missing control reads as a bug. */
+.cmp-arrow.is-blocked { opacity: 0.35; cursor: not-allowed; }
+.cv-arrow-dup { border-style: dashed; }
+/* These gutters carry stage/undo/remove, not only difference resolution, so they
+   must not fade out on an identical row the way the copy arrows do. */
+.cmp-row.cv-vrow.is-same .cmp-gutter .cmp-arrow { opacity: 1; pointer-events: auto; }
 
 @media (max-width: 1100px) {
   /* Too narrow for two panes: stack them, and let the label sit above its pair.
@@ -2352,6 +2430,12 @@ kbd {
   .cmp-gutter { justify-content: flex-start; padding-top: 0; }
   .cmp-picker-grid { grid-template-columns: minmax(0, 1fr); }
   .cmp-setups-split { grid-template-columns: minmax(0, 1fr); }
+  /* Stacked, every part of a verification row is simply one column wide - the
+     shared definition band included. */
+  .cv-vrow-shared > .cv-shared,
+  .cv-vrow-shared > .cv-col-l,
+  .cv-vrow-shared > .cv-col-g,
+  .cv-vrow-shared > .cv-col-r { grid-column: 1; }
 }
 .cmp-arrow-del:hover { color: var(--fail); border-color: var(--fail); }
 .cmp-arrow-del svg { width: 11px; height: 11px; }

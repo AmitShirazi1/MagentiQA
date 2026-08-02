@@ -158,7 +158,7 @@ const PAGE_TITLES = {
   projects:           'Projects',
   'project-versions': 'Versions',
   tests:              'Verifications Library',
-  compare:            'Compare Verifications',
+  compare:            'Compare',
   trackers:           'Setup Trackers',
   import:             'Import',
   approvals:          'Approvals',
@@ -186,6 +186,25 @@ function setPageDetail(detail) {
   setPageTitle(currentPage);
 }
 
+// ── The Compare tab's two screens ─────────────────────────────────────────────
+// One route, two modes: verifications (pages/compare.js) and versions
+// (pages/compareVersions.js). Which one is mounted decides where the unsaved-work
+// guard and the Alt shortcuts should go, and the URL parameters below are what
+// make "the same pair" mean the same thing for both.
+const COMPARE_PAIR_KEYS = ['left', 'right', 'leftVersion', 'rightVersion'];
+
+function mountedCompareScreen() {
+  if (typeof cvIsMounted === 'function' && cvIsMounted()) {
+    return { jump: cvJump, toggleDiffsOnly: cvToggleDiffsOnly, hasUnsavedWork: cvHasUnsavedWork,
+             dirtySummary: cvDirtySummary, discard: cvDiscard };
+  }
+  if (typeof cmpHasUnsavedWork === 'function') {
+    return { jump: cmpJump, toggleDiffsOnly: cmpToggleDiffsOnly, hasUnsavedWork: cmpHasUnsavedWork,
+             dirtySummary: cmpDirtySummary, discard: cmpDiscard };
+  }
+  return null;
+}
+
 function navigate(page, params = {}, push = true) {
   if (!PAGES.has(page)) page = 'dashboard';
   closePopovers();
@@ -211,25 +230,25 @@ function navigate(page, params = {}, push = true) {
     if (typeof saveDraftNow === 'function') saveDraftNow();
   }
 
-  // Leaving the comparison screen - or swapping either side for a different
-  // verification, which replaces both editors - discards unsaved field, step and
-  // setup edits. Unlike test-execute there is no autosave here (a definition edit
-  // can destroy recorded runs, so it is always a deliberate Save), which is
-  // exactly why leaving has to be confirmed.
-  if (currentPage === 'compare'
-      && (page !== 'compare' || params.left !== currentParams.left || params.right !== currentParams.right)) {
-    if (typeof cmpHasUnsavedWork === 'function' && cmpHasUnsavedWork()) {
+  // Leaving either comparison screen - or swapping a side for a different
+  // verification or version, which replaces both sets of editors - discards
+  // unsaved edits. Unlike test-execute there is no autosave here (a save from
+  // these screens can destroy recorded runs, so it is always deliberate), which
+  // is exactly why leaving has to be confirmed.
+  if (currentPage === 'compare' && (page !== 'compare' || COMPARE_PAIR_KEYS.some(k => params[k] !== currentParams[k]))) {
+    const screen = mountedCompareScreen();
+    if (screen && screen.hasUnsavedWork()) {
       confirmDialog('Leave with unsaved changes?',
-        `${cmpDirtySummary()} Nothing on this screen is written until you press Save on that side.`,
+        `${screen.dirtySummary()} Nothing on this screen is written until you press Save on that side.`,
         { confirmLabel: 'Leave & discard' })
         .then(ok => {
           if (!ok) return;
-          cmpDiscard();
+          screen.discard();
           navigate(page, params, push);
         });
       return;
     }
-    if (typeof cmpDiscard === 'function') cmpDiscard();
+    if (screen) screen.discard();
   }
 
   // Hide all pages
@@ -300,7 +319,7 @@ function syncUrlParams(params = {}) {
 // has no autosave, so unsaved edits there would simply be gone.
 window.addEventListener('beforeunload', (e) => {
   if (currentPage !== 'compare') return;
-  if (typeof cmpHasUnsavedWork === 'function' && cmpHasUnsavedWork()) { e.preventDefault(); e.returnValue = ''; }
+  if (mountedCompareScreen()?.hasUnsavedWork()) { e.preventDefault(); e.returnValue = ''; }
 });
 
 // Browser Back/Forward → re-render the recorded page without pushing again
@@ -617,14 +636,15 @@ document.addEventListener('keydown', (e) => {
   // These stay live while typing on purpose - the whole screen is textareas, so
   // a shortcut that only worked outside a field would never be usable there.
   if (e.altKey && !e.ctrlKey && !e.metaKey && currentPage === 'compare') {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    const screen = mountedCompareScreen();
+    if (screen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault();
-      cmpJump(e.key === 'ArrowDown' ? 1 : -1);
+      screen.jump(e.key === 'ArrowDown' ? 1 : -1);
       return;
     }
-    if (e.key.toLowerCase() === 'd') {
+    if (screen && e.key.toLowerCase() === 'd') {
       const cb = document.getElementById('cmp-diffs-only');
-      if (cb) { e.preventDefault(); cb.checked = !cb.checked; cmpToggleDiffsOnly(cb); }
+      if (cb) { e.preventDefault(); cb.checked = !cb.checked; screen.toggleDiffsOnly(cb); }
       return;
     }
   }
