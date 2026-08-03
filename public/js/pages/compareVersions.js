@@ -522,26 +522,26 @@ function cvCopyField(from, key) {
 // ── Section 2: the verifications in each version ──────────────────────────────
 
 /**
- * Pair the two lists.
+ * Pair the two lists - see js/testmatch.js, which owns the judgement.
  *
- * A verification that is literally the same record on both sides anchors on its
- * id - that is the whole of the same-project case, and it must never be beaten
- * by a title that happens to look closer. Everything else keys on its title, so
- * two projects that were meant to run the same plan still line up.
+ * A version's verification list is a SET, so this pairs by content and identity
+ * and never by position. That distinction is the whole of it: the screen sorts
+ * each side by its own Test IDs, two versions number their verifications
+ * independently, and an order-sensitive alignment therefore throws away every
+ * match that "crosses" another. On the two versions this was first reported
+ * against it dropped seventeen of forty identically-titled pairs, reporting each
+ * as an unrelated addition plus removal.
+ *
+ * Titles, tags and type are read out of `_cv.defs` - the live editors - so
+ * retitling a verification re-pairs it on the next re-diff. The corroborating
+ * fields come off the read-only catalogue.
  */
 function cvAlignItems() {
-  const { left, right } = _cv;
-  const rightIds = new Set(right.items.map(i => i.testDefId));
-  const sharedIds = new Set(left.items.map(i => i.testDefId).filter(id => rightIds.has(id)));
-  const recs = items => diffRecords(items,
-    it => { const d = _cv.defs.get(it.testDefId) || {}; return `${d.title || ''}\n${d.tags || ''}`; },
-    it => sharedIds.has(it.testDefId)
-      ? `#${it.testDefId}`
-      : diffKey((_cv.defs.get(it.testDefId) || {}).title || ''));
-  // Membership is a set: both sides are already sorted by Test ID, and a
-  // "moved" row would be noise rather than information.
-  return diffAlign(recs(left.items), recs(right.items),
-    { threshold: DIFF_SIM_ROWS, pairMoves: false });
+  return tmAlignVerifications(_cv.left.items, _cv.right.items, {
+    identityOf: it => it.testDefId,
+    defOf: it => _cv.defs.get(it.testDefId),
+    testOf: it => _cv.testsById.get(it.testDefId),
+  });
 }
 
 function cvRenderTests() {
@@ -568,12 +568,22 @@ function cvRowHtml(r, k) {
     ? `<button class="btn-ghost btn-sm cv-drill" title="Open the full verification diff"
          onclick="cvDrill(${k})">${ICONS.compare} Compare in detail</button>`
     : '';
+  // A pair the matcher JUDGED rather than knew. Two verifications sitting side by
+  // side is a claim about them, and where that claim rests on their titles being
+  // similar rather than equal the reader is owed the score behind it - it is the
+  // difference between "these are the same verification" and "these look like it".
+  const pct = Math.round(r.sim * 100);
+  const conf = li && ri && r.sim > 0 && r.sim < 1
+    ? `<span class="cv-simchip" title="${esc(`Paired because their content is ${pct}% alike - not because they are `
+        + 'the same record or carry the same title. Worth checking before you edit either side.')}">≈${pct}%</span>`
+    : '';
   // Each side's cell already names its own verification, so the label column
   // carries the Test ID only where it is genuinely ONE value - and otherwise the
-  // one affordance that belongs to the pair rather than to either side.
+  // affordances that belong to the pair rather than to either side.
   const label = `
     <div class="cv-rowlabel">
       ${shared ? `<span class="mono">${esc(li.testId)}</span>` : ''}
+      ${conf}
       ${drill}
     </div>`;
 

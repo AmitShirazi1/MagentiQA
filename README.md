@@ -207,15 +207,24 @@ public/                 Single-page app (vanilla JS, no build step)
   js/ui.js              Shared UI helpers (toast, modal with focus trap/restore and
                         Enter-to-confirm, shortcut reference, badges, sortable
                         headers, theming, sidebar collapse, escaping)
-  js/textdiff.js        Dependency-free sequence + word diff: aligns two lists by
-                        content (LCS anchors, then similarity, then moves) and
-                        highlights what changed inside a value. Pure, no DOM
+  js/textdiff.js        Dependency-free diff engine, pure and DOM-free. Two
+                        aligners: diffAlign for SEQUENCES (steps, setup rows -
+                        LCS anchors, then similarity, then moves) and
+                        diffAlignSets for SETS (a version's verifications -
+                        identity, then exact keys, then a global best-first
+                        assignment). Plus word-level diff for highlighting what
+                        changed inside a value
+  js/testmatch.js       Which of two versions' verifications are the same work:
+                        the field weighting, IDF word weights and guards that
+                        feed diffAlignSets. Pure, and tested by npm test
   js/pages/*.js         One file per page: dashboard, projects, tests, compare,
                         compareVersions, trackers, import, pdfArchive
                         (Verifications Archive), approvals, audit, admin
 scripts/
   seed.js               Demo user + CI service account + sample project/version
   backup.js             CLI wrapper around lib/backup.js (npm run backup)
+  test-diff.js          Tests for textdiff.js + testmatch.js (npm test, Node's
+                        own runner - no dev dependency)
   setup-dns.sh          Publish the host as magentiqa.local over mDNS (run once, as root)
 data/
   magentiqa.db          THE database (SQLite, WAL mode)
@@ -350,8 +359,8 @@ never triggers a reset.
 The **Compare** tab is one route (`#/compare`) with two modes, chosen by which
 parameters the URL carries. Both add **no endpoint of their own** - they compose
 the existing ones, so every save is audited exactly as the same edit made from the
-Library or the version view - and both get their alignment from
-`public/js/textdiff.js`, which is pure and knows nothing about either entity.
+Library or the version view - and both get their alignment from the shared diff
+engine described [below](#how-the-two-sides-get-lined-up).
 
 - **Verifications** (`public/js/pages/compare.js`, `?left=&right=`) - two
   definitions side by side, both editable. Reads `GET /tests/:id`, writes
@@ -376,6 +385,40 @@ Library or the version view - and both get their alignment from
   live on the definition and are not either version's result.
 
 With no parameters, the route shows both pickers.
+
+#### How the two sides get lined up
+
+The two modes align different **kinds** of list, and that is what decides which
+aligner they use:
+
+- **Steps, setup rows and setup columns are sequences** - their order is part of
+  the meaning - so they use `diffAlign`: an exact-match LCS supplies the anchors,
+  the unmatched bands between anchors are then paired by similarity, and identical
+  leftovers become **moved** rows.
+- **A version's verifications are a set.** Two versions number their verifications
+  independently and the screen merely sorts each side by its own Test IDs, so they
+  use `diffAlignSets`, which never consults position. An LCS keeps only a
+  *monotone* run of the matches it finds and would therefore drop every match that
+  "crossed" another - on one real pair of versions, 17 of 40 identically-titled
+  verifications, each then reported as an unrelated addition **plus** a removal.
+  `diffAlignSets` pairs on the strongest available evidence instead: definition
+  **identity** first (never outbid), then **equal titles** matched as a multiset,
+  then a global best-first **assignment** over `public/js/testmatch.js` scores.
+
+`testmatch.js` holds that last judgement, and it is deliberately hard to fool. The
+title decides, being the only field authored to identify a verification; tags,
+`sourceFile`, step text and type are capped at a quarter of the score and cannot
+rescue a title that failed the gate, because a shared tag and familiar-looking steps
+are true of whole families of verifications at once. Word overlap is weighted by
+inverse document frequency over both sides' titles, so "scopeguide" counts for more
+than "test"; titles whose numbers disagree outright are held apart ("Full Movie -
+Test 1" vs "- Test 2"); and where two candidates score the *same*, both are left
+unpaired rather than one being picked arbitrarily. Any pair resting on that
+judgement rather than on identity or an equal title carries its match percentage on
+the row.
+
+Both files are pure - no DOM, no app globals, no knowledge of either entity's API -
+and `npm test` covers them.
 
 ### Frozen versions
 
@@ -625,6 +668,7 @@ The `.env` file is loaded automatically at startup (`lib/env.js`).
 | `npm start` | Start the server |
 | `npm run dev` | Same as `npm start` (alias) |
 | `npm run seed` | Seed demo data + the CI service account (idempotent) |
+| `npm test` | Run the diff-engine tests (`public/js/textdiff.js`, `public/js/testmatch.js`) - no server or database needed |
 | `npm run backup` | Snapshot DB + storage + code into `backups/magentiqa-backup_<timestamp>.zip` (same as the Admin → Backup button) |
 | `sudo sh scripts/setup-dns.sh` | One-time host setup: publish this PC as `magentiqa.local` over mDNS (see [Friendly name](#friendly-name-magentiqalocal)) |
 

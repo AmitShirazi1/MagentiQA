@@ -1,12 +1,16 @@
 /**
  * textdiff.js - dependency-free text & sequence diff.
  *
- * Used by the Compare Verifications page to align two verifications' steps and
- * setups by CONTENT rather than by position, and to highlight what changed inside
- * a changed value. Pure functions: no DOM, no app globals, no HTML escaping - the
- * caller renders the returned data (which is what keeps this file standalone).
+ * Used by the Compare pages to align two verifications' steps and setups by
+ * CONTENT rather than by position, to align the verifications two VERSIONS
+ * contain, and to highlight what changed inside a changed value. Pure functions:
+ * no DOM, no app globals, no HTML escaping - the caller renders the returned data
+ * (which is what keeps this file standalone).
  *
- * Alignment runs in three passes, and the order is deliberate:
+ * TWO ALIGNERS, because there are two kinds of list here.
+ *
+ * `diffAlign` is for SEQUENCES - steps, setup rows, columns - where position is
+ * part of the meaning. It runs three passes, and the order is deliberate:
  *   1. an exact-match LCS over normalised keys produces the anchors, so anything
  *      genuinely unchanged is ALWAYS aligned;
  *   2. the unmatched bands between those anchors are paired by content
@@ -16,12 +20,23 @@
  * A single fuzzy-scored alignment would instead trade a real pair of edits for a
  * bogus substitution whenever that scores better, which reads as nonsense. Pass 2
  * runs before pass 3 so a reword in place beats an identical match far away.
+ *
+ * `diffAlignSets` is for SETS - the verifications a version contains - where
+ * position means nothing at all. An LCS cannot be used there: it only keeps a
+ * MONOTONE run of the matches, so two lists holding the same items in unrelated
+ * orders lose every match that "crosses" another, and the band rule then stops
+ * pass 2 from recovering them. It matches by identity, then by exact key, then by
+ * a global best-first assignment, and is order-blind end to end.
  */
 
 const DIFF_MAX_ITEMS   = 300;    // per side; beyond this we degrade to positional
 const DIFF_MAX_BAND    = 4000;   // similarity comparisons per band before windowing
 const DIFF_BAND_WINDOW = 8;      // ± positions compared once a band exceeds that
 const DIFF_MAX_WORDS   = 400;    // per value; beyond this no inline word diff
+const DIFF_MAX_PAIRS   = 40000;  // set alignment: pairs scored before it blocks
+const DIFF_BLOCK_SKIP  = 0.25;   // set alignment: tokens in more than this share
+                                 // of one side index nothing useful, so they are
+                                 // not used to generate candidates
 
 // Similarity at or above which an added+removed pair becomes one "changed" row.
 // Tuned per content kind: prose steps tolerate a lower bar than short column
@@ -29,6 +44,20 @@ const DIFF_MAX_WORDS   = 400;    // per value; beyond this no inline word diff
 const DIFF_SIM_STEPS   = 0.55;
 const DIFF_SIM_ROWS    = 0.5;
 const DIFF_SIM_COLUMNS = 0.7;
+// Set alignment is scored on a whole record rather than one string, and a wrong
+// pair there is far more expensive to read than a missing one (it claims two
+// unrelated verifications are the same work), so the bar is higher.
+const DIFF_SIM_SETS    = 0.62;
+// DIFF_SET_MARGIN breaks TIES, and is deliberately tiny. It is tempting to make it
+// a confidence band - "only pair when clearly better than the runner-up" - but that
+// cascades: a pair refused for being close keeps its counterpart reserved, which
+// then blocks the next-best pair, and so on down the list. Measured over a battery
+// of renames on real versions, raising it to 0.08 lost nine correct pairs and
+// prevented no wrong one; at 0.01 a genuine tie ("Delay test" against both "Delay
+// test alpha" and "Delay test bravo") is still refused, which is all it is for.
+// Telling near-identical titles apart is the numeric guard's and the threshold's
+// job, not this one's.
+const DIFF_SET_MARGIN  = 0.01;
 
 // ── Normalisation ─────────────────────────────────────────────────────────────
 
@@ -60,35 +89,95 @@ function diffBigrams(s) {
   return m;
 }
 
-/** Sorensen-Dice coefficient over two multisets. */
-function diffDice(a, b) {
+/** Sorensen-Dice coefficient over two multisets, each token optionally weighted.
+ *  Without weights every token counts 1 and this is the plain coefficient. */
+function diffDice(a, b, weights) {
   let inter = 0, na = 0, nb = 0;
-  for (const n of a.values()) na += n;
+  const w = weights ? (t => weights.get(t) ?? 1) : (() => 1);
+  for (const [g, n] of a) na += w(g) * n;
   for (const [g, n] of b) {
-    nb += n;
+    nb += w(g) * n;
     const x = a.get(g);
-    if (x) inter += Math.min(x, n);
+    if (x) inter += w(g) * Math.min(x, n);
   }
   if (!na && !nb) return 1;
   return (na + nb) ? (2 * inter) / (na + nb) : 0;
 }
 
 /**
- * Content similarity of two strings, 0..1.
+ * Everything needed to score one string, computed once.
+ *
+ * diffSimilarity used to re-derive the key, the word counts and the bigram map on
+ * every call while alignment scored thousands of pairs - so records now carry
+ * their profile and build it on first use instead.
+ */
+function diffProfile(text) {
+  const key = diffKey(text);
+  const words = key ? key.split(' ') : [];
+  return { key, words, counts: diffCounts(words), bigrams: diffBigrams(key) };
+}
+
+/** The profile of a diff record, memoised on the record. */
+function diffRecProfile(r) { return r.profile || (r.profile = diffProfile(r.text)); }
+
+/**
+ * Content similarity of two profiles, 0..1.
  *
  * Word overlap carries the meaning ("Click OK and wait" vs "Click OK, then
  * wait"); character-bigram overlap rescues short labels and typos ("Video Card"
  * vs "Video card 2"). Both are O(length) - a Levenshtein ratio would be O(n*m)
- * per pair, and alignment scores thousands of pairs.
+ * per pair.
+ *
+ * `weights` (see diffCorpusWeights) applies to the word half only: it says which
+ * WORDS carry identity, and character bigrams have no document frequency to
+ * weigh in the first place.
  */
-function diffSimilarity(a, b) {
-  const ka = diffKey(a), kb = diffKey(b);
-  if (!ka && !kb) return 1;
-  if (!ka || !kb) return 0;
-  if (ka === kb) return 1;
-  const words   = diffDice(diffCounts(ka.split(' ')), diffCounts(kb.split(' ')));
-  const bigrams = diffDice(diffBigrams(ka), diffBigrams(kb));
-  return 0.5 * words + 0.5 * bigrams;
+function diffSimilarityOf(pa, pb, weights) {
+  if (!pa.key && !pb.key) return 1;
+  if (!pa.key || !pb.key) return 0;
+  if (pa.key === pb.key) return 1;
+  return 0.5 * diffDice(pa.counts, pb.counts, weights) + 0.5 * diffDice(pa.bigrams, pb.bigrams);
+}
+
+/** Content similarity of two strings, 0..1. */
+function diffSimilarity(a, b) { return diffSimilarityOf(diffProfile(a), diffProfile(b)); }
+
+/**
+ * Inverse-document-frequency weight per word over a corpus of texts.
+ *
+ * In a verification catalogue the words that carry identity are the rare ones:
+ * "test", "mode" and "report" appear in dozens of titles while "scopeguide"
+ * appears in two. Unweighted overlap treats them alike, which is why whole
+ * families of titles score alike and a fuzzy pass cannot tell which member of the
+ * family it is looking at. log(1 + N/df) leaves common words counting for
+ * something (they are still evidence) and lets the rare word decide.
+ */
+function diffCorpusWeights(texts) {
+  const df = new Map();
+  let n = 0;
+  for (const t of texts || []) {
+    n++;
+    for (const w of new Set(diffProfile(t).words)) df.set(w, (df.get(w) || 0) + 1);
+  }
+  const out = new Map();
+  for (const [t, d] of df) out.set(t, Math.log(1 + n / d));
+  return out;
+}
+
+/**
+ * True when two token lists both carry numbers and share none of them.
+ *
+ * "Full Movie - Test 1" and "Full Movie - Test 2" overlap in almost every word
+ * and almost every bigram, so no amount of weighting separates them - but the
+ * numeral is the whole of their identity. Word overlap cannot see that; this can,
+ * and the caller uses it to hold such a pair apart.
+ */
+function diffNumericConflict(wordsA, wordsB) {
+  const na = (wordsA || []).filter(t => /\d/.test(t));
+  const nb = (wordsB || []).filter(t => /\d/.test(t));
+  if (!na.length || !nb.length) return false;
+  const sa = new Set(na);
+  return !nb.some(t => sa.has(t));
 }
 
 // ── Longest common subsequence ────────────────────────────────────────────────
@@ -176,8 +265,9 @@ function diffAlign(a, b, opts = {}) {
     for (let i = i0; i < i1; i++) {
       const lo = windowed ? Math.max(j0, j0 + (i - i0) - DIFF_BAND_WINDOW) : j0;
       const hi = windowed ? Math.min(j1, j0 + (i - i0) + DIFF_BAND_WINDOW + 1) : j1;
+      const pi2 = diffRecProfile(a[i]);
       for (let j = lo; j < hi; j++) {
-        const s = diffSimilarity(a[i].text, b[j].text);
+        const s = diffSimilarityOf(pi2, diffRecProfile(b[j]));
         if (s >= threshold) cands.push([s, i, j]);
       }
     }
@@ -280,6 +370,180 @@ function diffAlignAnchored(a, b, anchors, opts = {}) {
   return out;
 }
 
+// ── Set alignment ─────────────────────────────────────────────────────────────
+
+/**
+ * Align two lists whose ORDER CARRIES NO MEANING - the verifications two versions
+ * contain, which are a set each and are merely displayed in some sorted order.
+ *
+ * Three passes, most trustworthy evidence first, and each pass only ever looks at
+ * what the previous one left over:
+ *
+ *  1. IDENTITY - `opts.identityOf` returns a stable id (a definition id), and two
+ *     records carrying the same one are the same record however they are titled.
+ *     Nothing may outbid this.
+ *  2. EXACT KEY - equal normalised keys, matched as a multiset so that N copies of
+ *     one title on the left pair with N on the right. Unlike the LCS in
+ *     `diffAlign`, EVERY such pair is taken: there is no ordering to respect, so
+ *     nothing is dropped for "crossing".
+ *  3. BEST-FIRST ASSIGNMENT - what is left is scored pairwise by `opts.scoreOf`
+ *     and taken highest score first, so each pair taken is the best one still
+ *     available to both of its sides. Two guards apply:
+ *       - `threshold`, the score below which a pair is not a pair at all;
+ *       - `margin`, which refuses a TIE. Where two candidates score the same, one
+ *         of them is not "the match" and picking either would be arbitrary, so
+ *         both sides stay unpaired. See the constant for why it is not larger.
+ *
+ * There is no 'moved' kind: a set cannot be reordered.
+ *
+ *   opts.identityOf(item, i) -> string | null   hard anchor, pass 1
+ *   opts.scoreOf(recA, recB) -> 0..1            pass 3 score; defaults to the
+ *                                               records' text similarity
+ *   opts.blockOf(rec) -> string[]               tokens used to find candidates
+ *                                               when the lists are too big to
+ *                                               score exhaustively
+ * @returns {{kind, li, ri, sim, movedBy}[]} - same shape as diffAlign, so the
+ *   callers' decoration, counting and jump logic are shared.
+ */
+function diffAlignSets(a, b, opts = {}) {
+  a = a || []; b = b || [];
+  const {
+    threshold = DIFF_SIM_SETS,
+    margin = DIFF_SET_MARGIN,
+    identityOf = null,
+    scoreOf = null,
+    blockOf = null,
+  } = opts;
+
+  const pair = new Map();        // li -> { ri, kind, sim }
+  const takenR = new Set();
+  const link = (i, j, kind, sim) => { pair.set(i, { ri: j, kind, sim }); takenR.add(j); };
+
+  // Pass 1 - identity.
+  if (identityOf) {
+    const byId = new Map();
+    b.forEach((r, j) => {
+      const id = identityOf(r.item, j);
+      if (id && !byId.has(id)) byId.set(id, j);
+    });
+    a.forEach((r, i) => {
+      const id = identityOf(r.item, i);
+      const j = id == null ? undefined : byId.get(id);
+      if (j === undefined || takenR.has(j)) return;
+      link(i, j, r.key === b[j].key ? 'same' : 'changed', 1);
+    });
+  }
+
+  // Pass 2 - exact keys, as a multiset.
+  const byKey = new Map();
+  b.forEach((r, j) => {
+    if (takenR.has(j) || !r.key) return;
+    if (!byKey.has(r.key)) byKey.set(r.key, []);
+    byKey.get(r.key).push(j);
+  });
+  a.forEach((r, i) => {
+    if (pair.has(i) || !r.key) return;
+    const q = byKey.get(r.key);
+    if (q && q.length) link(i, q.shift(), 'same', 1);
+  });
+
+  // Pass 3 - assignment over the leftovers.
+  const freeL = [], freeR = [];
+  for (let i = 0; i < a.length; i++) if (!pair.has(i)) freeL.push(i);
+  for (let j = 0; j < b.length; j++) if (!takenR.has(j)) freeR.push(j);
+
+  if (freeL.length && freeR.length) {
+    const score = scoreOf || ((x, y) => diffSimilarityOf(diffRecProfile(x), diffRecProfile(y)));
+    const byI = new Map(), byJ = new Map();     // index -> [[s, i, j], ...] desc
+    const cands = [];
+    const consider = (i, j) => {
+      const s = score(a[i], b[j]);
+      if (s < threshold) return;
+      const c = [s, i, j];
+      cands.push(c);
+      if (!byI.has(i)) byI.set(i, []);
+      if (!byJ.has(j)) byJ.set(j, []);
+      byI.get(i).push(c);
+      byJ.get(j).push(c);
+    };
+
+    if (freeL.length * freeR.length <= DIFF_MAX_PAIRS) {
+      for (const i of freeL) for (const j of freeR) consider(i, j);
+    } else {
+      // Too many pairs to score them all. Only records sharing a token can plausibly
+      // clear the threshold, so an inverted index generates the candidates - and
+      // tokens common to a large share of one side are skipped, because a posting
+      // list that long identifies nothing (it is "test", not "scopeguide").
+      const inv = new Map();
+      for (const j of freeR) {
+        for (const t of new Set(blockOf ? blockOf(b[j]) : diffRecProfile(b[j]).words)) {
+          if (!inv.has(t)) inv.set(t, []);
+          inv.get(t).push(j);
+        }
+      }
+      const cap = Math.max(64, Math.floor(freeR.length * DIFF_BLOCK_SKIP));
+      for (const i of freeL) {
+        const seen = new Set();
+        for (const t of new Set(blockOf ? blockOf(a[i]) : diffRecProfile(a[i]).words)) {
+          const posting = inv.get(t);
+          if (!posting || posting.length > cap) continue;
+          for (const j of posting) if (!seen.has(j)) { seen.add(j); consider(i, j); }
+        }
+      }
+    }
+
+    // Highest score first; ties broken by index so the result never depends on
+    // Map iteration order.
+    cands.sort((x, y) => y[0] - x[0] || x[1] - y[1] || x[2] - y[2]);
+    // The best score still on offer to one side, ignoring the pair being weighed.
+    const bestAlt = (list, self) => {
+      let best = 0;
+      for (const c of list || []) {
+        if (c === self || pair.has(c[1]) || takenR.has(c[2])) continue;
+        if (c[0] > best) best = c[0];
+      }
+      return best;
+    };
+    // A pair refused as a tie is not revisited if its rival is later taken by
+    // someone else. With a margin this small that means an exact tie, where leaving
+    // both sides unpaired was the answer anyway.
+    for (const c of cands) {
+      const [s, i, j] = c;
+      if (pair.has(i) || takenR.has(j)) continue;
+      if (s - Math.max(bestAlt(byI.get(i), c), bestAlt(byJ.get(j), c)) < margin) continue;
+      link(i, j, 'changed', s);
+    }
+  }
+
+  // Display order. Order is not content, so no sequence is "correct" - but the
+  // left column should read in its own order, and a right-only record should
+  // appear where it sits on the RIGHT rather than be swept to the end.
+  const rows = [];
+  const rowOfRight = new Map();
+  for (let i = 0; i < a.length; i++) {
+    const p = pair.get(i);
+    rows.push(p
+      ? { kind: p.kind, li: i, ri: p.ri, sim: p.sim, movedBy: 0 }
+      : { kind: 'removed', li: i, ri: null, sim: 0, movedBy: 0 });
+    if (p) rowOfRight.set(p.ri, rows.length - 1);
+  }
+  const after = new Map();          // row index -> right-only indices to follow it
+  let anchor = -1;                  // -1 = before every row
+  for (let j = 0; j < b.length; j++) {
+    if (rowOfRight.has(j)) { anchor = rowOfRight.get(j); continue; }
+    if (!after.has(anchor)) after.set(anchor, []);
+    after.get(anchor).push(j);
+  }
+  const out = [];
+  const addedRow = j => ({ kind: 'added', li: null, ri: j, sim: 0, movedBy: 0 });
+  for (const j of after.get(-1) || []) out.push(addedRow(j));
+  rows.forEach((r, k) => {
+    out.push(r);
+    for (const j of after.get(k) || []) out.push(addedRow(j));
+  });
+  return out;
+}
+
 // ── Word-level diff ───────────────────────────────────────────────────────────
 
 /**
@@ -354,9 +618,12 @@ function diffChangeRatio(ops) {
 // script and picks the functions up off window.
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    DIFF_MAX_ITEMS, DIFF_MAX_WORDS, DIFF_SIM_STEPS, DIFF_SIM_ROWS, DIFF_SIM_COLUMNS,
-    diffNorm, diffKey, diffWords, diffSimilarity, diffLcsPairs,
-    diffRecords, diffAlign, diffAlignPositional, diffAlignAnchored,
+    DIFF_MAX_ITEMS, DIFF_MAX_WORDS, DIFF_MAX_PAIRS,
+    DIFF_SIM_STEPS, DIFF_SIM_ROWS, DIFF_SIM_COLUMNS, DIFF_SIM_SETS, DIFF_SET_MARGIN,
+    diffNorm, diffKey, diffWords, diffLcsPairs,
+    diffProfile, diffRecProfile, diffCorpusWeights, diffNumericConflict,
+    diffSimilarity, diffSimilarityOf, diffDice,
+    diffRecords, diffAlign, diffAlignPositional, diffAlignAnchored, diffAlignSets,
     diffWordOps, diffSideSpans, diffChangeRatio,
   };
 }

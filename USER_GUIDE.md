@@ -562,10 +562,30 @@ to its project and to the version's own page, and says how many verifications it
 holds.
 
 **The Verifications section** puts one row per verification, matched between the
-two sides. Verifications that are literally the same record always line up; the
-rest are matched on their **title**, which is what lets two projects running the
-same plan be compared at all. Order is ignored - a version's list is a set, so
-nothing is ever reported as merely "moved".
+two sides. Matching works down from the most certain evidence to the least:
+
+1. **The same record.** Two versions of one project link the very same
+   verification, and those always line up - whatever it is called.
+2. **The same title.** This is what lets two *different* projects running the same
+   plan be compared at all: VT-0173 "Full Movie - Test 1" here and VT-0216 "Full
+   Movie - Test 1" there are one verification with two Test IDs, and they are put
+   side by side. Capitalisation, spacing and punctuation don't matter.
+3. **A close enough match.** A verification that was **renamed** still finds its
+   counterpart: titles are compared word by word, weighted so that the word which
+   tells this verification apart from its neighbours counts for more than the word
+   every title in your suite shares, and the tags, source document, type and step
+   text are then weighed as corroboration. Such a row is labelled with a **≈ match
+   percentage**, because it is the one kind of pairing the screen *judged* rather
+   than knew - worth a glance before you edit either side.
+
+Where two candidates are an equally good match, the screen deliberately pairs
+neither and shows them as one addition and one removal - a wrong pairing is more
+misleading than a missing one. Verifications that differ only by a number in the
+title - "Full Movie - Test 1" and "Full Movie - Test 2" - are likewise kept apart.
+
+Order never plays a part. A version's list is a set, and the two versions number
+their verifications independently, so nothing is ever reported as merely "moved"
+and nothing is missed for being in a different place on the two sides.
 
 Each row shows the verification's **Test ID**, its result **in that version**
 (read-only - it is derived from signed runs, and two versions differing in results

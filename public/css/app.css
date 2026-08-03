@@ -2355,6 +2355,14 @@ kbd {
 .cv-rowlabel { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .cv-drill { padding: 2px 6px; }
 .cv-drill svg { width: 12px; height: 12px; }
+/* Confidence of a JUDGED pair - two verifications matched on how alike they are
+   rather than on being one record or sharing a title. Deliberately quiet: it is a
+   caveat on the row, not a status of the work. */
+.cv-simchip {
+  font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px;
+  color: var(--info); background: var(--info-dim); cursor: help;
+  font-variant-numeric: tabular-nums;
+}
 
 .cv-vrow { padding-top: 8px; padding-bottom: 8px; }
 .cv-vrow + .cv-vrow { border-top: 1px solid var(--border-subtle); }
