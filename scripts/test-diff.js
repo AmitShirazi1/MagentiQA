@@ -199,6 +199,73 @@ test('diffAlignSets blocks candidate generation on large inputs and stays fast',
   assert.ok(ms < 2000, `expected well under 2s, took ${ms.toFixed(0)}ms`);
 });
 
+// ── Pairing the caller insists on, or rules out ────────────────────────────────
+
+test('a pinned pair outranks identity, an equal title and every score', () => {
+  const L = TD.diffRecords([{ id: 'x', t: 'Report Button' }], r => r.t);
+  const R = TD.diffRecords([{ id: 'x', t: 'Report Button' }, { id: 'z', t: 'Nothing alike at all' }], r => r.t);
+  const rows = TD.diffAlignSets(L, R, { identityOf: it => it.id, pinned: [[0, 1]] });
+  const p = rows.find(r => r.li === 0);
+  assert.equal(p.ri, 1);
+  assert.equal(p.pinned, true);
+  assert.equal(p.kind, 'changed');
+  // The record that identity would have taken is now simply absent from the left.
+  assert.ok(rows.some(r => r.kind === 'added' && r.ri === 0));
+});
+
+test('a pinned pair reports the score without being ranked by it', () => {
+  const L = recs(['Open the report screen']);
+  const R = recs(['Open the report screen slowly']);
+  const [row] = TD.diffAlignSets(L, R, { pinned: [[0, 0]], threshold: 0.99 });
+  assert.equal(row.pinned, true);
+  assert.ok(row.sim > 0 && row.sim < 1, 'the score is carried for the UI to show');
+});
+
+test('an out-of-range pin is ignored rather than throwing', () => {
+  const rows = TD.diffAlignSets(recs(['a']), recs(['a']), { pinned: [[0, 7], [9, 0]] });
+  assert.equal(rows.filter(r => r.li != null && r.ri != null).length, 1);
+  assert.equal(rows[0].pinned, false);
+});
+
+test('a vetoed pair is refused by identity, by equal title and by score', () => {
+  const L = TD.diffRecords([{ id: 'x', t: 'Report Button' }], r => r.t);
+  const R = TD.diffRecords([{ id: 'x', t: 'Report Button' }], r => r.t);
+  const rows = TD.diffAlignSets(L, R, { identityOf: it => it.id, vetoed: new Set(['0|0']) });
+  // Two one-sided rows. The right-only one leads, having no pair to sit after.
+  assert.equal(kindsOf(rows), 'added,removed');
+});
+
+test('a veto frees the counterpart for another left-hand record', () => {
+  // Two identical titles on the left, one on the right, and the FIRST is vetoed:
+  // the second must still get it rather than the queue being consumed.
+  const L = recs(['Delay test', 'Delay test']);
+  const R = recs(['Delay test']);
+  const rows = TD.diffAlignSets(L, R, { vetoed: new Set(['0|0']) });
+  const paired = rows.filter(r => r.li != null && r.ri != null);
+  assert.equal(paired.length, 1);
+  assert.equal(paired[0].li, 1);
+});
+
+test('pinning and vetoing travel by id through tmAlignVerifications', () => {
+  const L = suite([{ id: 'l1', title: 'Start Session' }, { id: 'l2', title: 'About Button' }]);
+  const R = suite([{ id: 'r1', title: 'Open demo session' }, { id: 'r2', title: 'About Button' }]);
+  const rows = tmAlignVerifications(L, R, {
+    ...lookup(), pinned: [['l1', 'r1']], vetoed: [['l2', 'r2']],
+  });
+  assert.deepEqual(pairsOf(rows, L, R), ['Start Session|Open demo session']);
+  assert.ok(rows.find(r => r.li != null && r.ri != null).pinned);
+  assert.equal(rows.filter(r => r.li == null || r.ri == null).length, 2, 'the vetoed pair is two rows');
+});
+
+test('a correction naming a verification that is gone is ignored', () => {
+  const L = suite([{ id: 'l1', title: 'About Button' }]);
+  const R = suite([{ id: 'r1', title: 'About Button' }]);
+  const rows = tmAlignVerifications(L, R, {
+    ...lookup(), pinned: [['deleted', 'r1'], ['l1', 'deleted']], vetoed: [['deleted', 'deleted']],
+  });
+  assert.deepEqual(pairsOf(rows, L, R), ['About Button|About Button']);
+});
+
 // ── Verification matching ─────────────────────────────────────────────────────
 
 test('tmAlignVerifications lines up identical titles across projects', () => {

@@ -216,7 +216,8 @@ public/                 Single-page app (vanilla JS, no build step)
                         changed inside a value
   js/testmatch.js       Which of two versions' verifications are the same work:
                         the field weighting, IDF word weights and guards that
-                        feed diffAlignSets. Pure, and tested by npm test
+                        feed diffAlignSets, plus the candidate ranking behind
+                        the "Pair with…" picker. Pure, and tested by npm test
   js/pages/*.js         One file per page: dashboard, projects, tests, compare,
                         compareVersions, trackers, import, pdfArchive
                         (Verifications Archive), approvals, audit, admin
@@ -416,6 +417,18 @@ Test 1" vs "- Test 2"); and where two candidates score the *same*, both are left
 unpaired rather than one being picked arbitrarily. Any pair resting on that
 judgement rather than on identity or an equal title carries its match percentage on
 the row.
+
+Because inference can still be wrong, the reader outranks it: **Not a pair** and
+**Pair with…** feed `diffAlignSets` a `pinned` / `vetoed` list, applied before
+anything is computed. Those corrections live on `_cv.manual` as `[leftDefId,
+rightDefId]` pairs - **ids, not indices**, so they survive the reload after a save,
+and an entry naming a verification that is no longer on its side is silently
+dropped. They write nothing: pairing decides what is shown beside what, so it never
+marks a side dirty, never enters the change count, and never blocks navigation. A
+shared definition cannot be vetoed from the UI - one record is not two
+verifications, and splitting it would put two editors on one row whose second save
+would undo the first. The picker ranks candidates with `tmRankCandidates`, the same
+scorer the automatic pass uses.
 
 Both files are pure - no DOM, no app globals, no knowledge of either entity's API -
 and `npm test` covers them.

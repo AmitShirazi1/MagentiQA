@@ -2355,14 +2355,39 @@ kbd {
 .cv-rowlabel { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .cv-drill { padding: 2px 6px; }
 .cv-drill svg { width: 12px; height: 12px; }
-/* Confidence of a JUDGED pair - two verifications matched on how alike they are
-   rather than on being one record or sharing a title. Deliberately quiet: it is a
-   caveat on the row, not a status of the work. */
+/* Why a row holds these two verifications - a caveat on the pairing, never a
+   status of the work, so both chips stay quieter than a badge. `cv-simchip` is the
+   matcher's own judgement (a score); the `-manual` variant is the reader's
+   instruction, which is certain and therefore reads as settled rather than as a
+   confidence. */
 .cv-simchip {
+  display: inline-flex; align-items: center; gap: 4px;
   font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px;
   color: var(--info); background: var(--info-dim); cursor: help;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
 }
+.cv-simchip-manual { color: var(--text-secondary); background: var(--bg-hover); }
+.cv-simchip svg { width: 11px; height: 11px; }
+
+/* Pairing controls sit in the row's label column, with the pair they act on -
+   never in the gutter, which is for moving CONTENT between the two sides. */
+.cv-pairbtn { padding: 2px 6px; color: var(--text-muted); }
+.cv-pairbtn:hover { color: var(--text); }
+.cv-pairbtn svg { width: 12px; height: 12px; }
+
+/* The toolbar's account of pairing corrections in force. Absent, not greyed, while
+   there are none. */
+.cv-manual-note {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--text-secondary);
+  padding-left: 10px; border-left: 1px solid var(--border-subtle);
+}
+
+/* "Pair with…" picker: the ranked list is monospaced so the leading percentages
+   line up into a column the eye can scan. */
+.cv-pick-lead { margin-bottom: 10px; }
+#cv-pick-target { font-family: var(--font-mono); font-size: 12px; }
+#cv-pick-target optgroup { font-family: var(--font-sans); font-style: normal; }
 
 .cv-vrow { padding-top: 8px; padding-bottom: 8px; }
 .cv-vrow + .cv-vrow { border-top: 1px solid var(--border-subtle); }

@@ -122,28 +122,70 @@ function tmScore(A, B, weights) {
  * that tells this verification apart from its neighbours counts for more than the
  * word every title in the suite shares - "scopeguide" over "test".
  *
+ * `pinned` and `vetoed` are the reader's own corrections - pairs they joined by hand
+ * and pairs they pulled apart - given as [leftId, rightId] using the same ids
+ * `identityOf` returns, because indices do not survive a reload and ids do. An
+ * entry naming a verification that is no longer on its side is ignored, which is
+ * what makes a correction safe to keep across a save.
+ *
  *   @param leftItems / rightItems  the screen's row items, any shape
  *   @param lookup.identityOf(item) stable id shared by the same record (definition id)
  *   @param lookup.defOf(item)      { title, tags, type } - live, editable values
  *   @param lookup.testOf(item)     catalogue row - sourceFile, steps
- *   @returns diffAlignSets rows: {kind, li, ri, sim, movedBy}[]
+ *   @param lookup.pinned           [[leftId, rightId], ...] - pair these, whatever the score
+ *   @param lookup.vetoed           [[leftId, rightId], ...] - never pair these
+ *   @returns diffAlignSets rows: {kind, li, ri, sim, movedBy, pinned}[]
  */
 function tmAlignVerifications(leftItems, rightItems, lookup = {}) {
-  const { identityOf = null, defOf = () => ({}), testOf = () => ({}) } = lookup;
+  const { identityOf = null, defOf = () => ({}), testOf = () => ({}),
+          pinned = [], vetoed = [] } = lookup;
   const titleOf = it => defOf(it)?.title || '';
   const recs = items => diffRecords(items, titleOf, it => diffKey(titleOf(it)));
   const L = recs(leftItems), R = recs(rightItems);
   for (const r of [...L, ...R]) r.match = tmProfile(defOf(r.item), testOf(r.item));
 
+  // id -> index, per side, for translating the reader's corrections.
+  const indexOf = list => {
+    const m = new Map();
+    if (identityOf) list.forEach((r, i) => { const id = identityOf(r.item); if (id != null && !m.has(id)) m.set(id, i); });
+    return m;
+  };
+  const li = indexOf(L), ri = indexOf(R);
+  const toIndices = list => (list || [])
+    .map(([l, r]) => [li.get(l), ri.get(r)])
+    .filter(([i, j]) => i !== undefined && j !== undefined);
+
   const weights = diffCorpusWeights([...L, ...R].map(r => r.text));
   return diffAlignSets(L, R, {
     identityOf: identityOf ? (item => identityOf(item)) : null,
     scoreOf: (x, y) => tmScore(x.match, y.match, weights),
+    pinned: toIndices(pinned),
+    vetoed: new Set(toIndices(vetoed).map(([i, j]) => `${i}|${j}`)),
   });
+}
+
+/**
+ * Rank candidates for one verification, best first - what the "Pair with…" picker
+ * offers. The same scorer the automatic pass uses, so the order the reader is shown
+ * is the order the matcher itself would have considered, and a candidate it rejected
+ * is still offered (with its score) rather than hidden: the reader knows things the
+ * titles do not say.
+ *
+ *   @returns [{ item, score }] - score 0 where the matcher saw no resemblance
+ */
+function tmRankCandidates(item, candidates, lookup = {}) {
+  const { defOf = () => ({}), testOf = () => ({}) } = lookup;
+  const all = [item, ...candidates];
+  const weights = diffCorpusWeights(all.map(it => defOf(it)?.title || ''));
+  const profileOf = it => tmProfile(defOf(it), testOf(it));
+  const self = profileOf(item);
+  return candidates
+    .map(c => ({ item: c, score: tmScore(self, profileOf(c), weights) }))
+    .sort((x, y) => y.score - x.score);
 }
 
 // Node (the tests) requires this file; the browser just loads it as a script and
 // picks the functions up off window.
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { TM, tmTags, tmProfile, tmJaccard, tmScore, tmAlignVerifications };
+  module.exports = { TM, tmTags, tmProfile, tmJaccard, tmScore, tmAlignVerifications, tmRankCandidates };
 }

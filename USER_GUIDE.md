@@ -587,6 +587,34 @@ Order never plays a part. A version's list is a set, and the two versions number
 their verifications independently, so nothing is ever reported as merely "moved"
 and nothing is missed for being in a different place on the two sides.
 
+**When the matching is wrong, correct it.** Steps 2 and 3 above are inferences, and
+after a year of drift they will sometimes miss - so you can overrule them, in both
+directions:
+
+- **Not a pair** (on any paired row except a shared definition) splits the row in
+  two. Both halves are then marked *Separated by you*, with an **Undo** beside them.
+- **Pair with…** (on any one-sided row) opens a picker of the other version's
+  still-unpaired verifications, **closest first**, each with the same match
+  percentage the matcher would have used. Filter by ID, title or tag; press Enter to
+  take the top hit. Verifications the matcher saw no resemblance to are listed too,
+  in a second group - you may well know that "Start Session" became "Open demo
+  session" when nothing in the text says so.
+- A row you joined this way is marked **Paired by you** rather than given a
+  percentage, because it is your statement and not a guess, and it carries its own
+  **Undo**. It behaves like any other pair from then on: copy titles and tags
+  across, or open **Compare in detail**.
+- The toolbar counts the pairings you have set and offers **Undo all**.
+
+Two things this deliberately does *not* do. It never touches either version -
+pairing is only about what is shown beside what, so it needs no Save, is absent
+from the change count, and never asks before you leave. And it cannot split a
+**shared definition**: where both versions link the very same record there is
+nothing to disagree with, so those rows carry no such button.
+
+Your corrections last as long as you stay on the screen, and survive a Save. They
+are not part of the address bar, so a link you share carries the automatic matching
+rather than your adjustments.
+
 Each row shows the verification's **Test ID**, its result **in that version**
 (read-only - it is derived from signed runs, and two versions differing in results
 is normal, so it never counts as a difference), its **title**, **tags** and

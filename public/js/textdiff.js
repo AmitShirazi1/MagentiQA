@@ -376,9 +376,13 @@ function diffAlignAnchored(a, b, anchors, opts = {}) {
  * Align two lists whose ORDER CARRIES NO MEANING - the verifications two versions
  * contain, which are a set each and are merely displayed in some sorted order.
  *
- * Three passes, most trustworthy evidence first, and each pass only ever looks at
+ * Four passes, most trustworthy evidence first, and each pass only ever looks at
  * what the previous one left over:
  *
+ *  0. THE CALLER'S OWN ANSWER - `opts.pinned` pairs are taken before anything is
+ *     computed, and `opts.vetoed` pairs are never taken by any later pass. A person
+ *     who has told the screen "these two are the same verification" outranks every
+ *     inference in this file.
  *  1. IDENTITY - `opts.identityOf` returns a stable id (a definition id), and two
  *     records carrying the same one are the same record however they are titled.
  *     Nothing may outbid this.
@@ -396,14 +400,17 @@ function diffAlignAnchored(a, b, anchors, opts = {}) {
  *
  * There is no 'moved' kind: a set cannot be reordered.
  *
+ *   opts.pinned [[i, j], ...]                   pairs the caller insists on
+ *   opts.vetoed Set('i|j')                      pairs the caller has ruled out
  *   opts.identityOf(item, i) -> string | null   hard anchor, pass 1
  *   opts.scoreOf(recA, recB) -> 0..1            pass 3 score; defaults to the
  *                                               records' text similarity
  *   opts.blockOf(rec) -> string[]               tokens used to find candidates
  *                                               when the lists are too big to
  *                                               score exhaustively
- * @returns {{kind, li, ri, sim, movedBy}[]} - same shape as diffAlign, so the
- *   callers' decoration, counting and jump logic are shared.
+ * @returns {{kind, li, ri, sim, movedBy, pinned?}[]} - same shape as diffAlign, so
+ *   the callers' decoration, counting and jump logic are shared. `pinned` marks a
+ *   row the caller asked for, so the UI can say so rather than claim a match.
  */
 function diffAlignSets(a, b, opts = {}) {
   a = a || []; b = b || [];
@@ -413,11 +420,27 @@ function diffAlignSets(a, b, opts = {}) {
     identityOf = null,
     scoreOf = null,
     blockOf = null,
+    pinned = null,
+    vetoed = null,
   } = opts;
 
-  const pair = new Map();        // li -> { ri, kind, sim }
+  const pair = new Map();        // li -> { ri, kind, sim, pinned }
   const takenR = new Set();
-  const link = (i, j, kind, sim) => { pair.set(i, { ri: j, kind, sim }); takenR.add(j); };
+  const link = (i, j, kind, sim, byHand) => {
+    pair.set(i, { ri: j, kind, sim, pinned: !!byHand });
+    takenR.add(j);
+  };
+  const forbidden = (i, j) => !!vetoed && vetoed.has(`${i}|${j}`);
+  const kindOf = (i, j) => (a[i].key === b[j].key ? 'same' : 'changed');
+
+  // Pass 0 - what the caller already decided.
+  for (const [i, j] of pinned || []) {
+    if (!a[i] || !b[j] || pair.has(i) || takenR.has(j)) continue;
+    // The score is carried for information only - a pinned pair is not a claim
+    // this file made, so nothing here may overrule or re-rank it.
+    const sim = scoreOf ? scoreOf(a[i], b[j]) : diffSimilarityOf(diffRecProfile(a[i]), diffRecProfile(b[j]));
+    link(i, j, kindOf(i, j), sim, true);
+  }
 
   // Pass 1 - identity.
   if (identityOf) {
@@ -429,8 +452,8 @@ function diffAlignSets(a, b, opts = {}) {
     a.forEach((r, i) => {
       const id = identityOf(r.item, i);
       const j = id == null ? undefined : byId.get(id);
-      if (j === undefined || takenR.has(j)) return;
-      link(i, j, r.key === b[j].key ? 'same' : 'changed', 1);
+      if (j === undefined || pair.has(i) || takenR.has(j) || forbidden(i, j)) return;
+      link(i, j, kindOf(i, j), 1);
     });
   }
 
@@ -444,7 +467,11 @@ function diffAlignSets(a, b, opts = {}) {
   a.forEach((r, i) => {
     if (pair.has(i) || !r.key) return;
     const q = byKey.get(r.key);
-    if (q && q.length) link(i, q.shift(), 'same', 1);
+    if (!q || !q.length) return;
+    // A vetoed counterpart is skipped rather than consumed, so it stays available
+    // to whichever left-hand record the caller did not rule out.
+    const at = q.findIndex(j => !forbidden(i, j));
+    if (at >= 0) link(i, q.splice(at, 1)[0], 'same', 1);
   });
 
   // Pass 3 - assignment over the leftovers.
@@ -457,6 +484,7 @@ function diffAlignSets(a, b, opts = {}) {
     const byI = new Map(), byJ = new Map();     // index -> [[s, i, j], ...] desc
     const cands = [];
     const consider = (i, j) => {
+      if (forbidden(i, j)) return;
       const s = score(a[i], b[j]);
       if (s < threshold) return;
       const c = [s, i, j];
@@ -523,7 +551,7 @@ function diffAlignSets(a, b, opts = {}) {
   for (let i = 0; i < a.length; i++) {
     const p = pair.get(i);
     rows.push(p
-      ? { kind: p.kind, li: i, ri: p.ri, sim: p.sim, movedBy: 0 }
+      ? { kind: p.kind, li: i, ri: p.ri, sim: p.sim, movedBy: 0, pinned: p.pinned }
       : { kind: 'removed', li: i, ri: null, sim: 0, movedBy: 0 });
     if (p) rowOfRight.set(p.ri, rows.length - 1);
   }

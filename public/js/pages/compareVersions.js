@@ -35,9 +35,16 @@
  *    matters most for removal - unlinking cascades away that version's
  *    executions, signatures, evidence and drafts (lib/cascade.js).
  *
- *  - ORDER IS NOT CONTENT. A version's verification list is a set, so both sides
- *    are sorted by Test ID before alignment and moves are switched off. There is
- *    deliberately no "Ignore moves" toggle here.
+ *  - ORDER IS NOT CONTENT. A version's verification list is a set, so it is aligned
+ *    by js/testmatch.js, which pairs on identity and content and never on position.
+ *    Both sides are sorted by Test ID for reading only. There is deliberately no
+ *    "Ignore moves" toggle here: a set cannot be reordered.
+ *
+ *  - PAIRING IS A VIEW, MEMBERSHIP IS DATA. "Not a pair" and "Pair with…" decide
+ *    what is shown beside what and write nothing, so - unlike an add or a removal -
+ *    they apply on click. That is the same contract, not an exception to it: they
+ *    reach no endpoint, touch no Save button and cannot be lost by leaving without
+ *    saving, because there is nothing to save.
  *
  * Everything writes through endpoints that already exist - the version PUT, the
  * definition PUT, and the version-test link routes - so a save from here is
@@ -156,6 +163,11 @@ async function cvLoad(leftId, rightId, opts = {}) {
     // save doesn't collapse everything the reader had expanded.
     openPreviews: opts.openPreviews || new Set(),
     diffsOnly: opts.diffsOnly ?? _cv?.diffsOnly ?? false,
+    // The reader's own corrections to the pairing, as [leftDefId, rightDefId].
+    // These change nothing in the database - they change what is lined up against
+    // what - so they are applied at once rather than staged, and they survive a
+    // save (which re-reads both versions) rather than being thrown away with it.
+    manual: opts.manual || { pinned: [], vetoed: [] },
     cursor: -1,
     total: 0,
   };
@@ -332,6 +344,7 @@ function cvPageHtml() {
         <span id="cmp-diff-count" class="text-sm tabular">—</span>
         <button class="icon-btn" title="Next difference (Alt+↓)" onclick="cvJump(1)">${ICONS.chevR}</button>
       </div>
+      <span id="cv-manual-note" class="cv-manual-note hidden"></span>
       <div class="ml-auto btn-row">
         <button class="btn-secondary btn-sm" title="Swap the two sides" onclick="cvSwap()">${ICONS.reset} Swap</button>
         <button class="btn-primary" id="cv-save-both" disabled onclick="cvSaveBoth()">Save both</button>
@@ -538,10 +551,179 @@ function cvCopyField(from, key) {
  */
 function cvAlignItems() {
   return tmAlignVerifications(_cv.left.items, _cv.right.items, {
+    ...cvLookup(),
+    pinned: _cv.manual.pinned,
+    vetoed: _cv.manual.vetoed,
+  });
+}
+
+/** How the matcher reads one of this screen's row items. */
+function cvLookup() {
+  return {
     identityOf: it => it.testDefId,
     defOf: it => _cv.defs.get(it.testDefId),
     testOf: it => _cv.testsById.get(it.testDefId),
-  });
+  };
+}
+
+// ── Correcting the pairing by hand ─────────────────────────────────────────────
+
+/**
+ * The matcher is an inference, and on two versions that drifted for a year it will
+ * sometimes be wrong: a verification rewritten past recognition, or two that merely
+ * read alike. So the reader can overrule it in both directions - join two rows, or
+ * pull one apart - and those corrections are what the next re-diff starts from.
+ *
+ * Three properties are deliberate:
+ *
+ *  - THEY WRITE NOTHING. Pairing is about what is shown beside what, not about the
+ *    data, so unlike adding or removing a verification these apply immediately and
+ *    never touch the Save buttons or the unsaved-work guard.
+ *  - THEY ARE KEYED ON DEFINITION IDS, so they survive the reload after a save.
+ *  - A SHARED DEFINITION CANNOT BE PULLED APART. Where both versions link the very
+ *    same record there is nothing to disagree with: one record cannot be two
+ *    verifications, and splitting it would put two editors on one row whose second
+ *    save would silently undo the first.
+ */
+function cvManualCount() { return _cv.manual.pinned.length + _cv.manual.vetoed.length; }
+
+const cvSameEntry = (e, l, r) => e[0] === l && e[1] === r;
+
+/** Drop every correction mentioning either verification - one verification can be
+ *  in at most one pair, so a new decision replaces whatever it contradicts. */
+function cvForgetInvolving(leftId, rightId) {
+  const m = _cv.manual;
+  m.pinned = m.pinned.filter(([l, r]) => l !== leftId && r !== rightId);
+  m.vetoed = m.vetoed.filter(([l, r]) => !(l === leftId && r === rightId));
+}
+
+/** Pull a pair apart: these two are not the same verification. */
+function cvUnpair(k) {
+  const r = _cv.align[k];
+  const li = cvItemAt(_cv.left, r.li), ri = cvItemAt(_cv.right, r.ri);
+  if (!li || !ri || li.testDefId === ri.testDefId) return;
+  cvForgetInvolving(li.testDefId, ri.testDefId);
+  _cv.manual.vetoed.push([li.testDefId, ri.testDefId]);
+  cvRediff({ structural: true });
+  toast(`${li.testId} and ${ri.testId} are now shown separately`, 'info');
+}
+
+/** Put a pair the reader separated back under the matcher's judgement. */
+function cvRepair(leftDefId, rightDefId) {
+  _cv.manual.vetoed = _cv.manual.vetoed.filter(e => !cvSameEntry(e, leftDefId, rightDefId));
+  cvRediff({ structural: true });
+}
+
+/** Join two one-sided rows. */
+function cvPairUp(leftDefId, rightDefId) {
+  if (!leftDefId || !rightDefId) return;
+  cvForgetInvolving(leftDefId, rightDefId);
+  _cv.manual.pinned.push([leftDefId, rightDefId]);
+  closeModal();
+  cvRediff({ structural: true });
+  const l = _cv.left.items.find(i => i.testDefId === leftDefId);
+  const rr = _cv.right.items.find(i => i.testDefId === rightDefId);
+  toast(`${l?.testId} and ${rr?.testId} are now one row`, 'success');
+}
+
+function cvUnpin(leftDefId, rightDefId) {
+  _cv.manual.pinned = _cv.manual.pinned.filter(e => !cvSameEntry(e, leftDefId, rightDefId));
+  cvRediff({ structural: true });
+}
+
+/** Hand the whole pairing back to the matcher. */
+async function cvResetManual() {
+  const n = cvManualCount();
+  if (!n) return;
+  const ok = await confirmDialog('Undo your pairing changes?',
+    `The ${n} pairing${n === 1 ? '' : 's'} you set by hand will be dropped and both versions lined up by content again. ` +
+    'Nothing else changes - pairing is only about what is shown beside what.',
+    { confirmLabel: 'Undo', danger: false });
+  if (!ok) return;
+  _cv.manual = { pinned: [], vetoed: [] };
+  cvRediff({ structural: true });
+}
+
+/**
+ * The "Pair with…" picker: every verification on the other side that is not already
+ * paired, ranked by the same scorer the automatic pass uses.
+ *
+ * Candidates the matcher scored zero are still listed. It is the reader who knows
+ * that "Start Session" became "Open demo session", and a picker that hid everything
+ * below the threshold would refuse them exactly where they are needed most - but
+ * they are kept in a second group, so the ranking stays honest about which are
+ * guesses of the matcher's and which are the reader's own knowledge.
+ */
+function cvOpenPairPicker(k) {
+  const r = _cv.align[k];
+  const fromKey = r.li != null ? 'left' : 'right';
+  const src = cvItemAt(_cv[fromKey], r.li != null ? r.li : r.ri);
+  if (!src) return;
+  const other = fromKey === 'left' ? _cv.right : _cv.left;
+  const paired = new Set(_cv.align
+    .filter(row => row.li != null && row.ri != null)
+    .map(row => cvItemAt(other, fromKey === 'left' ? row.ri : row.li)?.testDefId));
+  const free = other.items.filter(i => !paired.has(i.testDefId));
+
+  const srcDef = _cv.defs.get(src.testDefId) || {};
+  if (!free.length) {
+    openModal(`Pair ${src.testId} with…`, `
+      <p class="text-muted">Every verification in <b>${esc(other.origFields.name)}</b> is already paired with
+        something. Pull one of those pairs apart first, then try again.</p>
+      <div class="modal-footer"><button class="btn-secondary" onclick="closeModal()">Close</button></div>`);
+    return;
+  }
+
+  _cvPickerPool = tmRankCandidates(src, free, cvLookup()).map(c => ({
+    ...c,
+    def: _cv.defs.get(c.item.testDefId) || {},
+  }));
+  openModal(`Pair ${src.testId} with…`, `
+    <p class="text-muted text-sm cv-pick-lead">
+      Line <b>${esc(src.testId)} · ${esc(srcDef.title || '')}</b> up against a verification in
+      <b>${esc(other.origFields.name)}</b> that the matcher did not pair it with.
+      Closest first - the percentage is how alike their content is.</p>
+    <div class="field-group">
+      <label for="cv-pick-filter">Verification in ${esc(other.origFields.name)}</label>
+      <input type="text" id="cv-pick-filter" placeholder="Filter by ID, title or tag…" oninput="cvFilterPairPicker()">
+      <select id="cv-pick-target" size="10" ondblclick="cvPairPickerGo('${escJs(src.testDefId)}','${fromKey}')"></select>
+    </div>
+    <p class="text-muted text-sm">Pairing changes nothing in either version - only what is lined up
+      against what, so you can undo it at any time.</p>
+    <div class="modal-footer">
+      <button class="btn-secondary" onclick="closeModal()">Cancel</button>
+      <button class="btn-primary" onclick="cvPairPickerGo('${escJs(src.testDefId)}','${fromKey}')">${ICONS.link} Pair</button>
+    </div>`, { onOpen: cvFilterPairPicker });
+}
+
+// The ranked candidates behind the open picker.
+let _cvPickerPool = [];
+
+function cvFilterPairPicker() {
+  const sel = document.getElementById('cv-pick-target');
+  if (!sel) return;
+  const q = (document.getElementById('cv-pick-filter')?.value || '').toLowerCase().trim();
+  const keep = _cvPickerPool.filter(c => !q
+    || (c.item.testId || '').toLowerCase().includes(q)
+    || (c.def.title || '').toLowerCase().includes(q)
+    || (c.def.tags || '').toLowerCase().includes(q));
+  // Padded with non-breaking spaces: a browser collapses ordinary leading
+  // whitespace in an <option>, and the whole point is a scannable score column.
+  const option = c => `<option value="${esc(c.item.testDefId)}">${
+    esc(`${(c.score > 0 ? `${Math.round(c.score * 100)}%` : '–').padStart(4, ' ')}  `
+        + `${c.item.testId} · ${c.def.title}${c.def.tags ? `  [${c.def.tags}]` : ''}`)}</option>`;
+  const likely = keep.filter(c => c.score > 0), rest = keep.filter(c => !c.score);
+  sel.innerHTML = [
+    likely.length ? `<optgroup label="Similar content">${likely.map(option).join('')}</optgroup>` : '',
+    rest.length ? `<optgroup label="No resemblance found — pair it yourself if you know better">${rest.map(option).join('')}</optgroup>` : '',
+  ].join('') || '<option disabled>No verification matches</option>';
+  if (!sel.value && sel.options.length && !sel.options[0].disabled) sel.selectedIndex = 0;
+}
+
+function cvPairPickerGo(srcDefId, fromKey) {
+  const target = document.getElementById('cv-pick-target')?.value || '';
+  if (!target) { toast('Pick a verification to pair with', 'error'); return; }
+  return fromKey === 'left' ? cvPairUp(srcDefId, target) : cvPairUp(target, srcDefId);
 }
 
 function cvRenderTests() {
@@ -568,22 +750,14 @@ function cvRowHtml(r, k) {
     ? `<button class="btn-ghost btn-sm cv-drill" title="Open the full verification diff"
          onclick="cvDrill(${k})">${ICONS.compare} Compare in detail</button>`
     : '';
-  // A pair the matcher JUDGED rather than knew. Two verifications sitting side by
-  // side is a claim about them, and where that claim rests on their titles being
-  // similar rather than equal the reader is owed the score behind it - it is the
-  // difference between "these are the same verification" and "these look like it".
-  const pct = Math.round(r.sim * 100);
-  const conf = li && ri && r.sim > 0 && r.sim < 1
-    ? `<span class="cv-simchip" title="${esc(`Paired because their content is ${pct}% alike - not because they are `
-        + 'the same record or carry the same title. Worth checking before you edit either side.')}">≈${pct}%</span>`
-    : '';
   // Each side's cell already names its own verification, so the label column
   // carries the Test ID only where it is genuinely ONE value - and otherwise the
-  // affordances that belong to the pair rather than to either side.
+  // affordances that belong to the pair rather than to either side: WHY these two
+  // are on one row, and how to say it is wrong.
   const label = `
     <div class="cv-rowlabel">
       ${shared ? `<span class="mono">${esc(li.testId)}</span>` : ''}
-      ${conf}
+      ${cvPairNoteHtml(r, k, li, ri, shared)}
       ${drill}
     </div>`;
 
@@ -608,6 +782,54 @@ function cvRowHtml(r, k) {
       <div class="cmp-gutter">${cvGutterHtml(k, li, ri, shared)}</div>
       <div class="cmp-cell">${cvSideCellHtml(right, ri)}</div>
     </div>`;
+}
+
+/**
+ * Why this row looks the way it does, and the one control that can change it.
+ *
+ * Every row states its own provenance, because "these two are the same
+ * verification" is a claim and the four ways of arriving at it do not deserve equal
+ * trust: one record (certain), one title (near-certain), a content score (a
+ * judgement, shown as a percentage), or the reader's own instruction. Only the last
+ * two can be wrong, and both carry the way out.
+ */
+function cvPairNoteHtml(r, k, li, ri, shared) {
+  if (shared) return '';                              // one record; nothing to doubt
+
+  if (li && ri) {
+    if (r.pinned) {
+      const pct = Math.round((r.sim || 0) * 100);
+      return `
+        <span class="cv-simchip cv-simchip-manual" title="${esc('You paired these two by hand'
+          + (pct ? ` - the matcher scored their content ${pct}% alike.` : ', and the matcher saw no resemblance.'))}"
+          >${ICONS.link} Paired by you</span>
+        <button class="btn-ghost btn-sm cv-pairbtn" title="Stop pairing these two and line them up by content again"
+                onclick="cvUnpin('${escJs(li.testDefId)}','${escJs(ri.testDefId)}')">Undo</button>`;
+    }
+    const pct = Math.round(r.sim * 100);
+    // A pair matched on equal titles needs no percentage - the reason is on screen.
+    const chip = r.sim > 0 && r.sim < 1
+      ? `<span class="cv-simchip" title="${esc(`Paired because their content is ${pct}% alike - not because they `
+          + 'are the same record or carry the same title.')}">≈${pct}% match</span>`
+      : '';
+    return `${chip}
+      <button class="btn-ghost btn-sm cv-pairbtn" title="These are not the same verification - show them separately"
+              onclick="cvUnpair(${k})">${ICONS.unlink} Not a pair</button>`;
+  }
+
+  // One-sided. If the reader separated it from something still on the other side,
+  // say so and offer that back before offering a fresh partner.
+  const item = li || ri;
+  const sep = _cv.manual.vetoed.find(([l, rr]) =>
+    (li && l === item.testDefId && _cv.right.items.some(i => i.testDefId === rr)) ||
+    (ri && rr === item.testDefId && _cv.left.items.some(i => i.testDefId === l)));
+  return `
+    ${sep ? `
+      <span class="cv-simchip cv-simchip-manual" title="You separated this pair">Separated by you</span>
+      <button class="btn-ghost btn-sm cv-pairbtn" title="Line these two up again"
+              onclick="cvRepair('${escJs(sep[0])}','${escJs(sep[1])}')">Undo</button>` : ''}
+    <button class="btn-ghost btn-sm cv-pairbtn" title="This verification exists in the other version under another name - pick it"
+            onclick="cvOpenPairPicker(${k})">${ICONS.link} Pair with…</button>`;
 }
 
 function cvSideCellHtml(side, item) {
@@ -883,6 +1105,12 @@ function cvStageAdd(k, fromKey) {
   if (!src || dst.frozen) return;
   if (dst.items.some(i => i.testDefId === src.testDefId)) return;
   dst.items = cvSortItems([...dst.items, cvStagedItem(src)]);
+  // The staged row IS this verification, in the other version. Any hand-made pair
+  // that put it beside a different one is now a contradiction, so it is dropped -
+  // identity always wins, and leaving the pin would strand the new row unpaired.
+  cvForgetInvolving(
+    fromKey === 'left' ? src.testDefId : null,
+    fromKey === 'left' ? null : src.testDefId);
   cvRediff({ structural: true });
 }
 
@@ -1066,6 +1294,21 @@ function cvDecorate() {
     counter.textContent = !n ? 'No differences'
       : `${_cv.cursor >= 0 ? `${_cv.cursor + 1}/` : ''}${n} difference${n === 1 ? '' : 's'}`;
   }
+  cvDecorateManual();
+}
+
+/** The toolbar's account of the pairing corrections in force, and the way out of
+ *  all of them at once. Hidden entirely while the matcher is unedited, so the
+ *  toolbar stays quiet for the reader who never touches this. */
+function cvDecorateManual() {
+  const host = document.getElementById('cv-manual-note');
+  if (!host) return;
+  const n = cvManualCount();
+  host.classList.toggle('hidden', !n);
+  host.innerHTML = !n ? '' : `
+    <span title="${esc('Pairing changes only what is shown beside what - nothing in either version.')}"
+      >${n} pairing${n === 1 ? '' : 's'} set by you</span>
+    <button class="btn-ghost btn-sm" onclick="cvResetManual()">Undo all</button>`;
 }
 
 // ── Dirty state ───────────────────────────────────────────────────────────────
@@ -1317,11 +1560,16 @@ async function cvReloadAll({ defIds = new Set(), sides = new Set() } = {}) {
     right: cvKeepOf(_cv.right),
     diffsOnly: _cv.diffsOnly,
     openPreviews: new Set(_cv.openPreviews),
+    // The reader's pairing corrections outlive the save that reloaded the screen -
+    // they are keyed on definition ids, and tmAlignVerifications drops any naming a
+    // verification that is no longer on its side.
+    manual: { pinned: [..._cv.manual.pinned], vetoed: [..._cv.manual.vetoed] },
   };
   const leftId = _cv.left.version.id, rightId = _cv.right.version.id;
 
   try {
-    await cvLoad(leftId, rightId, { diffsOnly: keep.diffsOnly, openPreviews: keep.openPreviews });
+    await cvLoad(leftId, rightId,
+      { diffsOnly: keep.diffsOnly, openPreviews: keep.openPreviews, manual: keep.manual });
   } catch (err) {
     toast(err.message, 'error');
     return;
