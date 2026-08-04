@@ -715,7 +715,7 @@ function cvFilterPairPicker() {
   const likely = keep.filter(c => c.score > 0), rest = keep.filter(c => !c.score);
   sel.innerHTML = [
     likely.length ? `<optgroup label="Similar content">${likely.map(option).join('')}</optgroup>` : '',
-    rest.length ? `<optgroup label="No resemblance found — pair it yourself if you know better">${rest.map(option).join('')}</optgroup>` : '',
+    rest.length ? `<optgroup label="Verifications that don't have a match:">${rest.map(option).join('')}</optgroup>` : '',
   ].join('') || '<option disabled>No verification matches</option>';
   if (!sel.value && sel.options.length && !sel.options[0].disabled) sel.selectedIndex = 0;
 }
