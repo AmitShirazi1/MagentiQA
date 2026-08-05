@@ -1209,13 +1209,52 @@ function cvRediff({ structural = false } = {}) {
     both.disabled = !n;
     both.textContent = n ? `Save both · ${n} change${n === 1 ? '' : 's'}` : 'Save both';
   }
-  if (structural) {
-    const focus = cvCaptureFocus();
-    _cv.align = cvAlignItems();
-    cvRenderTests();
-    cvRestoreFocus(focus);
-  }
-  cvDecorate();
+  // Rebuild and decorate together, under the scroll guard - see cvKeepScroll.
+  cvKeepScroll(() => {
+    if (structural) {
+      const focus = cvCaptureFocus();
+      _cv.align = cvAlignItems();
+      cvRenderTests();
+      cvRestoreFocus(focus);
+    }
+    cvDecorate();
+  });
+}
+
+/**
+ * Re-render without moving the reader.
+ *
+ * A re-render empties its container before refilling it, and an empty container
+ * is a page with no height: the browser clamps the scroll offset to it, and the
+ * offset stays clamped once the content is back. That is why a save, a conversion
+ * or a duplicate - all of which end in cvReloadAll rebuilding the whole screen -
+ * used to drop the reader at the top of a seventy-row diff they had scrolled well
+ * into. Every re-render therefore reads the offset first and puts it back after,
+ * including cvDecorate: in "Differences only" it is the decoration that hides the
+ * identical rows, so the page reaches its final height only once it has run.
+ *
+ * Only re-renders are guarded. Anything meant to move the view - the difference
+ * jumps, or arriving on the screen from a link or a swap - does so outside this.
+ */
+function cvKeepScroll(render) {
+  const top = cvScrollTop();
+  try { render(); } finally { cvScrollTo(top); }
+}
+
+/** The app scrolls in .main-content, not the window (body is overflow:hidden). */
+function cvScroller() { return document.querySelector('.main-content'); }
+
+function cvScrollTop() { return cvScroller()?.scrollTop || 0; }
+
+function cvScrollTo(top) {
+  const sc = cvScroller();
+  if (!sc || sc.scrollTop === top) return;
+  // .main-content scrolls smoothly by CSS. Staying put is not a journey, so the
+  // restore is instant - an animated one would be the very jump it prevents.
+  const was = sc.style.scrollBehavior;
+  sc.style.scrollBehavior = 'auto';
+  sc.scrollTop = top;
+  sc.style.scrollBehavior = was;
 }
 
 function cvCaptureFocus() {
@@ -1229,7 +1268,7 @@ function cvRestoreFocus(f) {
   if (!f) return;
   const el = document.getElementById(f.id);
   if (!el) return;
-  el.focus();
+  el.focus({ preventScroll: true });   // the caller owns the scroll offset
   if (el.setSelectionRange) {
     const at = Math.min(f.sel, el.value.length);
     try { el.setSelectionRange(at, at); } catch { /* selects don't take a range */ }
@@ -1554,6 +1593,10 @@ async function cvRunSave(keys) {
  */
 async function cvReloadAll({ defIds = new Set(), sides = new Set() } = {}) {
   if (!_cv) return;
+  // Read before the round trip: this is where the reader was when they pressed the
+  // button, and a reload is not a navigation - the same two versions are still on
+  // screen afterwards, so the view should not move.
+  const scrollTop = cvScrollTop();
   const keep = {
     defs: new Map([..._cv.defs].map(([id, d]) => [id, { ...d }])),
     left: cvKeepOf(_cv.left),
@@ -1590,6 +1633,7 @@ async function cvReloadAll({ defIds = new Set(), sides = new Set() } = {}) {
   cvRender();
   cvRediff({ structural: true });
   cvMount();
+  cvScrollTo(scrollTop);
 }
 
 /** One side's unsaved edits, in a form that survives a reload. */
