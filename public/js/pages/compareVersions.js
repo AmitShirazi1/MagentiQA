@@ -383,12 +383,12 @@ function cvPaneHeadHtml(side) {
   return `
     <div class="cmp-pane-head" id="cv-head-${side.tag}">
       <div class="cmp-pane-id">
-        <button type="button" class="tag link-chip" title="Open ${esc(side.projectName)}"
-                onclick="navigate('project-versions',{projectId:'${escJs(side.projectId)}'})">${esc(side.projectName)}</button>
+        ${cvProjectChip(side)}
         <span class="text-muted">›</span>
-        <button type="button" class="tag link-chip" title="Open ${esc(side.origFields.name)}"
-                onclick="navigate('version-detail',{projectId:'${escJs(side.projectId)}',versionId:'${escJs(side.version.id)}'})"
-          >${esc(side.origFields.name)}</button>
+        <a class="tag link-chip" href="${cvHref('version-detail', { projectId: side.projectId, versionId: side.version.id })}"
+           title="Open ${esc(side.origFields.name)} - Ctrl/⌘-click for a new tab"
+           onclick="return cvGo(event,'version-detail',{projectId:'${escJs(side.projectId)}',versionId:'${escJs(side.version.id)}'})"
+          >${esc(side.origFields.name)}</a>
         ${badge(side.origFields.status)}
         <span class="cmp-dot" id="cv-dot-${side.tag}" title="Unsaved changes"></span>
       </div>
@@ -490,9 +490,12 @@ function cvRenderFields() {
   }
 }
 
+/** The project, as a chip - in the pane head and in the read-only Project row, which
+ *  are the same control naming the same place, so they are the same link. */
 function cvProjectChip(side) {
-  return `<button type="button" class="tag link-chip"
-    onclick="navigate('project-versions',{projectId:'${escJs(side.projectId)}'})">${esc(side.projectName)}</button>`;
+  return `<a class="tag link-chip" href="${cvHref('project-versions', { projectId: side.projectId })}"
+    title="Open ${esc(side.projectName)} - Ctrl/⌘-click for a new tab"
+    onclick="return cvGo(event,'project-versions',{projectId:'${escJs(side.projectId)}'})">${esc(side.projectName)}</a>`;
 }
 
 function cvFieldCellHtml(side, f) {
@@ -1187,11 +1190,10 @@ async function cvConvert(testDefId) {
  * put the pair in a second tab and leave this comparison untouched - including
  * whatever is staged and unsaved on it, which is exactly why a reader wants the
  * second tab. A plain click stays in the app, where navigate() guards leaving with
- * unsaved work; a modified one is handed straight back to the browser, because
- * cancelling it here is what would break "open in a new tab".
+ * unsaved work.
  */
 function cvDrill(k, e) {
-  if (e && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)) return true;
+  if (cvBrowserClick(e)) return true;
   const r = _cv.align[k];
   const li = cvItemAt(_cv.left, r.li), ri = cvItemAt(_cv.right, r.ri);
   if (!li || !ri || li.testDefId === ri.testDefId) return false;
@@ -1202,6 +1204,31 @@ function cvDrill(k, e) {
 /** The pair as the Compare tab's own parameters - one source for the link's href
  *  and for the in-app navigation, so both open the same screen. */
 function cvDrillParams(li, ri) { return { left: li.testDefId, right: ri.testDefId }; }
+
+/**
+ * Follow one of this screen's links inside the app - the plain-click half of every
+ * <a> here (the project and version chips, "Compare in detail").
+ *
+ * Anything that names a place is a real link, because a comparison is a thing you
+ * read alongside what it points at: the reader who wants the version's own page
+ * open beside this diff should not have to lose the diff, or the work staged on it,
+ * to get there.
+ */
+function cvGo(e, page, params) {
+  if (cvBrowserClick(e)) return true;
+  navigate(page, params);
+  return false;
+}
+
+/** A click the reader aimed at the BROWSER, not at the app: Ctrl/⌘, Shift or Alt
+ *  held, or a button other than the left one. Left alone - preventing it here is
+ *  exactly what would break "open in a new tab". */
+function cvBrowserClick(e) {
+  return !!e && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0);
+}
+
+/** The href for an in-app link on this screen. */
+function cvHref(page, params) { return esc(hashFor(page, params)); }
 
 // ── Render / re-diff ──────────────────────────────────────────────────────────
 
