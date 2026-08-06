@@ -91,7 +91,7 @@ async function renderVersionCompare(params = {}) {
   if (leftId === rightId) {
     el.innerHTML = cmpShellHtml(emptyState('Pick two different versions',
       'A version is always identical to itself - choose a second one to compare it against.',
-      { action: { label: 'Choose versions', onclick: `navigate('compare')` } }),
+      { action: { label: 'Choose versions', page: 'compare' } }),
       { title: 'Compare Versions', subtitle: 'Line two versions up side by side, and edit either one in place.' });
     return;
   }
@@ -385,9 +385,9 @@ function cvPaneHeadHtml(side) {
       <div class="cmp-pane-id">
         ${cvProjectChip(side)}
         <span class="text-muted">›</span>
-        <a class="tag link-chip" href="${cvHref('version-detail', { projectId: side.projectId, versionId: side.version.id })}"
+        <a class="tag link-chip" href="${navHref('version-detail', cvVersionParams(side))}"
            title="Open ${esc(side.origFields.name)} - Ctrl/⌘-click for a new tab"
-           onclick="return cvGo(event,'version-detail',{projectId:'${escJs(side.projectId)}',versionId:'${escJs(side.version.id)}'})"
+           onclick="return navLink(event,'version-detail',${navParams(cvVersionParams(side))})"
           >${esc(side.origFields.name)}</a>
         ${badge(side.origFields.status)}
         <span class="cmp-dot" id="cv-dot-${side.tag}" title="Unsaved changes"></span>
@@ -493,10 +493,14 @@ function cvRenderFields() {
 /** The project, as a chip - in the pane head and in the read-only Project row, which
  *  are the same control naming the same place, so they are the same link. */
 function cvProjectChip(side) {
-  return `<a class="tag link-chip" href="${cvHref('project-versions', { projectId: side.projectId })}"
+  const params = { projectId: side.projectId };
+  return `<a class="tag link-chip" href="${navHref('project-versions', params)}"
     title="Open ${esc(side.projectName)} - Ctrl/⌘-click for a new tab"
-    onclick="return cvGo(event,'project-versions',{projectId:'${escJs(side.projectId)}'})">${esc(side.projectName)}</a>`;
+    onclick="return navLink(event,'project-versions',${navParams(params)})">${esc(side.projectName)}</a>`;
 }
+
+/** This side's version, as the version view's own parameters. */
+function cvVersionParams(side) { return { projectId: side.projectId, versionId: side.version.id }; }
 
 function cvFieldCellHtml(side, f) {
   if (f.select) {
@@ -751,7 +755,7 @@ function cvRowHtml(r, k) {
   // is the screen this one sits beside. It is a real link (see cvDrill) so it can
   // be taken to a second tab instead of away from this comparison.
   const drill = li && ri && !shared
-    ? `<a class="btn-ghost btn-sm cv-drill" href="${esc(hashFor('compare', cvDrillParams(li, ri)))}"
+    ? `<a class="btn-ghost btn-sm cv-drill" href="${navHref('compare', cvDrillParams(li, ri))}"
          title="Open the full verification diff - Ctrl/⌘-click or middle-click to open it in a new tab and keep this comparison"
          onclick="return cvDrill(${k}, event)">${ICONS.compare} Compare in detail</a>`
     : '';
@@ -1185,15 +1189,12 @@ async function cvConvert(testDefId) {
 /**
  * Open the verification diff for this pair - two records, so two sides.
  *
- * The control is an ordinary link to that screen's own URL, so the browser's own
- * ways of opening one apply: Ctrl/⌘-click, middle-click or "Open link in new tab"
- * put the pair in a second tab and leave this comparison untouched - including
- * whatever is staged and unsaved on it, which is exactly why a reader wants the
- * second tab. A plain click stays in the app, where navigate() guards leaving with
- * unsaved work.
+ * A link like any other in the app (see navLink in app.js), which matters most on
+ * this screen: a second tab leaves the comparison and everything staged on it
+ * exactly as it was, while a plain click goes there and is guarded by navigate().
  */
 function cvDrill(k, e) {
-  if (cvBrowserClick(e)) return true;
+  if (navBrowserClick(e)) return true;
   const r = _cv.align[k];
   const li = cvItemAt(_cv.left, r.li), ri = cvItemAt(_cv.right, r.ri);
   if (!li || !ri || li.testDefId === ri.testDefId) return false;
@@ -1205,30 +1206,6 @@ function cvDrill(k, e) {
  *  and for the in-app navigation, so both open the same screen. */
 function cvDrillParams(li, ri) { return { left: li.testDefId, right: ri.testDefId }; }
 
-/**
- * Follow one of this screen's links inside the app - the plain-click half of every
- * <a> here (the project and version chips, "Compare in detail").
- *
- * Anything that names a place is a real link, because a comparison is a thing you
- * read alongside what it points at: the reader who wants the version's own page
- * open beside this diff should not have to lose the diff, or the work staged on it,
- * to get there.
- */
-function cvGo(e, page, params) {
-  if (cvBrowserClick(e)) return true;
-  navigate(page, params);
-  return false;
-}
-
-/** A click the reader aimed at the BROWSER, not at the app: Ctrl/⌘, Shift or Alt
- *  held, or a button other than the left one. Left alone - preventing it here is
- *  exactly what would break "open in a new tab". */
-function cvBrowserClick(e) {
-  return !!e && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0);
-}
-
-/** The href for an in-app link on this screen. */
-function cvHref(page, params) { return esc(hashFor(page, params)); }
 
 // ── Render / re-diff ──────────────────────────────────────────────────────────
 

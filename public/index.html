@@ -67,7 +67,7 @@
   <header class="topbar">
     <div class="topbar-brand">
       <a href="#/dashboard" class="brand-home" title="Go to dashboard"
-         aria-label="MagentiQA - go to dashboard" onclick="navigate('dashboard');return false">
+         aria-label="MagentiQA - go to dashboard" onclick="return navLink(event,'dashboard')">
         <img class="brand-logo-img" src="/img/magentiq-logo.png" alt="MagentiQA">
       </a>
       <button class="icon-btn" id="sidebar-toggle" onclick="toggleSidebar()"
@@ -125,48 +125,48 @@
   <aside id="sidebar" class="sidebar">
     <nav class="sidebar-nav" aria-label="Main navigation">
       <div class="nav-section-label">Workspace</div>
-      <a href="#/dashboard" class="nav-item active" data-page="dashboard" onclick="navigate('dashboard');return false">
+      <a href="#/dashboard" class="nav-item active" data-page="dashboard" onclick="return navLink(event,'dashboard')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
         <span>Dashboard</span>
       </a>
-      <a href="#/projects" class="nav-item" data-page="projects" onclick="navigate('projects');return false">
+      <a href="#/projects" class="nav-item" data-page="projects" onclick="return navLink(event,'projects')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
         <span>Projects</span>
       </a>
-      <a href="#/tests" class="nav-item" data-page="tests" onclick="navigate('tests');return false">
+      <a href="#/tests" class="nav-item" data-page="tests" onclick="return navLink(event,'tests')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
         <span>Verifications</span>
       </a>
-      <a href="#/compare" class="nav-item" data-page="compare" onclick="navigate('compare');return false">
+      <a href="#/compare" class="nav-item" data-page="compare" onclick="return navLink(event,'compare')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="8 4 4 8 8 12"/><line x1="4" y1="8" x2="20" y2="8"/><polyline points="16 12 20 16 16 20"/><line x1="20" y1="16" x2="4" y2="16"/></svg>
         <span>Compare</span>
       </a>
-      <a href="#/trackers" class="nav-item" data-page="trackers" onclick="navigate('trackers');return false">
+      <a href="#/trackers" class="nav-item" data-page="trackers" onclick="return navLink(event,'trackers')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3z"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
         <span>Setup Trackers</span>
       </a>
-      <a href="#/import" class="nav-item" data-page="import" onclick="navigate('import');return false">
+      <a href="#/import" class="nav-item" data-page="import" onclick="return navLink(event,'import')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
         <span>Import</span>
       </a>
 
       <div class="nav-section-label">Quality</div>
-      <a href="#/approvals" class="nav-item" data-page="approvals" onclick="navigate('approvals');return false">
+      <a href="#/approvals" class="nav-item" data-page="approvals" onclick="return navLink(event,'approvals')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
         <span>Approvals</span>
         <span id="approval-badge" class="badge-count hidden">0</span>
       </a>
-      <a href="#/audit" class="nav-item" data-page="audit" onclick="navigate('audit');return false">
+      <a href="#/audit" class="nav-item" data-page="audit" onclick="return navLink(event,'audit')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
         <span>Audit Trail</span>
       </a>
-      <a href="#/verifications-archive" class="nav-item" data-page="verifications-archive" onclick="navigate('verifications-archive');return false">
+      <a href="#/verifications-archive" class="nav-item" data-page="verifications-archive" onclick="return navLink(event,'verifications-archive')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><path d="M8 15l4-4 4 4"/><path d="M12 11v7"/></svg>
         <span>Verifications Archive</span>
       </a>
 
       <div class="nav-section-label">System</div>
-      <a href="#/admin" class="nav-item" data-page="admin" onclick="navigate('admin');return false">
+      <a href="#/admin" class="nav-item" data-page="admin" onclick="return navLink(event,'admin')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         <span>Admin</span>
       </a>

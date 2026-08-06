@@ -83,7 +83,7 @@ async function renderCompare(params = {}) {
   if (leftId === rightId) {
     el.innerHTML = cmpShellHtml(emptyState('Pick two different verifications',
       'A verification is always identical to itself - choose a second one to compare it against.',
-      { action: { label: 'Choose verifications', onclick: `navigate('compare')` } }),
+      { action: { label: 'Choose verifications', page: 'compare' } }),
       { title: 'Compare Verifications', subtitle: 'Line two verifications up side by side, and edit either one in place.' });
     return;
   }

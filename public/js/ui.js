@@ -470,10 +470,15 @@ function linkedVersionsCell(links, { maxPerProject = 3 } = {}) {
   return groups.map(g => {
     const shown = g.versions.slice(0, maxPerProject);
     const rest  = g.versions.slice(maxPerProject);
-    const chips = shown.map(v =>
-      `<button type="button" class="tag link-chip" title="Open ${esc(g.name)} - ${esc(v.versionName)}"
-         onclick="event.stopPropagation();navigate('version-detail',{projectId:'${escJs(v.projectId)}',versionId:'${escJs(v.versionId)}'})"
-       >${esc(v.versionName)}</button>`).join('');
+    // A real link (see navLink in app.js), so a version can be opened in its own tab
+    // from any of the four screens that show this column. stopPropagation because
+    // some of those rows are themselves clickable.
+    const chips = shown.map(v => {
+      const params = { projectId: v.projectId, versionId: v.versionId };
+      return `<a class="tag link-chip" title="Open ${esc(g.name)} - ${esc(v.versionName)}"
+         href="${navHref('version-detail', params)}"
+         onclick="event.stopPropagation();return navLink(event,'version-detail',${navParams(params)})"
+       >${esc(v.versionName)}</a>`; }).join('');
     const more = rest.length
       ? `<span class="badge badge-count" title="${esc(rest.map(v => v.versionName).join(', '))}">+${rest.length}</span>`
       : '';
@@ -651,7 +656,17 @@ function setupTextHtml(text) {
 }
 
 // ── Empty state ───────────────────────────────────────────────────────────────
+// opts.action is either a thing to DO (`onclick`) or a place to GO (`page`, and
+// optional `params`) - and a place to go is rendered as a real link, like every
+// other navigating control in the app.
 function emptyState(title, subtitle = '', opts = {}) {
+  const a = opts.action;
+  const button = !a ? ''
+    : a.page
+      ? `<a class="btn-primary" href="${navHref(a.page, a.params || {})}"
+           onclick="return navLink(event,'${a.page}',${navParams(a.params || {})})"
+          >${a.icon || ICONS.plus} ${esc(a.label)}</a>`
+      : `<button class="btn-primary" onclick="${a.onclick}">${a.icon || ICONS.plus} ${esc(a.label)}</button>`;
   return `
     <div class="empty-state">
       <div class="empty-icon">
@@ -659,7 +674,7 @@ function emptyState(title, subtitle = '', opts = {}) {
       </div>
       <h3>${esc(title)}</h3>
       <p>${esc(subtitle)}</p>
-      ${opts.action ? `<button class="btn-primary" onclick="${opts.action.onclick}">${opts.action.icon || ICONS.plus} ${esc(opts.action.label)}</button>` : ''}
+      ${button}
     </div>`;
 }
 

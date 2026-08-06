@@ -203,7 +203,9 @@ public/                 Single-page app (vanilla JS, no build step)
   js/api.js             Fetch wrapper for all API calls (central 401 handling)
   js/app.js             Bootstrap, auth, History-API navigation (Back/Forward and a
                         hand-edited hash both work), per-page view state pushed into
-                        the URL (syncUrlParams), global search + keyboard shortcuts
+                        the URL (syncUrlParams), the link helpers every navigating
+                        control uses (navHref/navParams/navLink/navGo/navAux - see
+                        below), global search + keyboard shortcuts
   js/ui.js              Shared UI helpers (toast, modal with focus trap/restore and
                         Enter-to-confirm, shortcut reference, badges, sortable
                         headers, theming, sidebar collapse, escaping)
@@ -243,6 +245,40 @@ Dockerfile              Container image (Node 20 + Chromium; builds better-sqlit
 docker-compose.yml      Deployment: port publish + data/storage/backups/.env bind-mounts
 .dockerignore           Excludes node_modules, runtime data and secrets from the image
 ```
+
+### Navigating controls are links
+
+Every control that points at another page is a real `<a href>`, so the browser's own
+ways of opening one work - Ctrl/⌘-click, middle-click, "Open link in new tab", copy
+address. The pattern is one href plus one handler, both built from the same target:
+
+```html
+<a href="${navHref('version-detail', params)}"
+   onclick="return navLink(event,'version-detail',${navParams(params)})">1.20.0</a>
+```
+
+`navHref` is `hashFor()` HTML-escaped; `navParams` is the same params as a JSON
+literal for the attribute. `navLink` returns `false` for a plain click - after
+`navigate()` has taken it, guards included - and `true` for a modified one, handing
+it back to the browser untouched. Returning `false` there is exactly what breaks
+"open in a new tab", which is why the check comes first (`navBrowserClick`).
+
+Three deliberate exceptions:
+
+- **Click regions** - a card or table row, which contain their own buttons and so
+  cannot be wrapped in an anchor - keep their handler and call `navGo` (plus
+  `navAux` on `onauxclick` for the middle button), which opens the second tab
+  itself. An anchor inside such a region needs `event.stopPropagation()` on **both**
+  `onclick` and `onauxclick`, or the region opens a second tab of its own.
+- **Targets only known at click time** - "Open in version view" (carries the live
+  filter) and the library's bulk **Compare** (carries the ticked pair) - have no
+  fixed href, so they use `navGo`/`navAux` too.
+- **Buttons stay buttons** when they act on the screen in front of you: Save, the
+  filters, dialog submits, and the back/breadcrumb links, whose purpose is to leave
+  a place rather than to point at one.
+
+`emptyState`'s action takes either an `onclick` (a thing to do) or a `page`/`params`
+(a place to go, rendered as a link).
 
 ## Storage
 

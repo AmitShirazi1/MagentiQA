@@ -28,14 +28,18 @@ async function renderProjects(params = {}) {
 
 function renderProjectCard(p) {
   return `
-    <div class="card interactive" onclick="navigate('project-versions',{projectId:'${p.id}'})">
+    <div class="card interactive" onclick="navGo(event,'project-versions',${navParams({ projectId: p.id })})"
+         onauxclick="navAux(event,'project-versions',${navParams({ projectId: p.id })})">
       <div class="card-header" style="margin-bottom:10px">
         <div style="display:flex;gap:12px;align-items:flex-start;min-width:0">
           <div class="empty-icon" style="width:36px;height:36px;border-radius:10px;margin:0;flex-shrink:0">
             ${ICONS.folder}
           </div>
           <div style="min-width:0">
-            <div class="bold" style="font-size:14.5px;letter-spacing:-0.2px">${esc(p.name)}</div>
+            <div class="bold" style="font-size:14.5px;letter-spacing:-0.2px"><a class="nav-title"
+              href="${navHref('project-versions', { projectId: p.id })}"
+              onclick="event.stopPropagation();return navLink(event,'project-versions',${navParams({ projectId: p.id })})"
+              onauxclick="event.stopPropagation()">${esc(p.name)}</a></div>
             <span class="tag" style="margin-top:4px;display:inline-block">${esc(p.type)}</span>
           </div>
         </div>
@@ -97,11 +101,12 @@ async function openProjectVersions(projectId) {
 
 function renderVersionTimelineItem(v, projectId, isLatest) {
   const tone = isLatest && v.status === 'IN_VERIFICATION' ? 'tl-brand' : (VERSION_TL_TONE[v.status] || 'tl-neutral');
-  const open = `navigate('version-detail',{projectId:'${projectId}',versionId:'${v.id}'})`;
+  const params = { projectId, versionId: v.id };
   return `
     <div class="timeline-item ${tone}">
       <div class="timeline-marker"></div>
-      <div class="card interactive version-card" onclick="${open}">
+      <div class="card interactive version-card" onclick="navGo(event,'version-detail',${navParams(params)})"
+           onauxclick="navAux(event,'version-detail',${navParams(params)})">
         <div class="version-card-head">
           <div>
             <div class="version-name">
@@ -111,8 +116,9 @@ function renderVersionTimelineItem(v, projectId, isLatest) {
             </div>
             <div class="t-meta" style="margin-top:3px">Created ${relTimeTitled(v.createdAt)}</div>
           </div>
-          <div class="btn-row" onclick="event.stopPropagation()">
-            <button class="btn-secondary btn-sm" onclick="${open}">Open ${ICONS.arrowR}</button>
+          <div class="btn-row" onclick="event.stopPropagation()" onauxclick="event.stopPropagation()">
+            <a class="btn-secondary btn-sm" href="${navHref('version-detail', params)}"
+               onclick="return navLink(event,'version-detail',${navParams(params)})">Open ${ICONS.arrowR}</a>
             <button class="btn-ghost btn-sm" title="Download the PDF report (results + approvals)" onclick="downloadReportPdf('${v.id}')">${ICONS.download} PDF report</button>
             <button class="btn-ghost btn-sm" title="Export the PDF report to Google Drive" onclick="exportReportPdfToDrive('${v.id}', this)">${ICONS.upload} PDF to Drive</button>
             <button class="btn-ghost btn-sm" title="Export blank verification templates (no results) to Google Drive" onclick="exportTemplatesToDrive('${v.id}', this)">${ICONS.upload} Templates to Drive</button>

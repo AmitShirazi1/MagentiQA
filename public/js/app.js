@@ -299,6 +299,62 @@ function hashFor(page, params = {}) {
   return `#/${page}${q ? '?' + q : ''}`;
 }
 
+// ── Navigating controls are links ─────────────────────────────────────────────
+/**
+ * Everything in this app that points at another page is a real link, so the
+ * browser's own ways of opening one all work: Ctrl/⌘-click, middle-click, "Open
+ * link in new tab", copy address. The reason is that a page is often something you
+ * want to read *beside* what you are already doing - a version's own page next to
+ * the comparison you are editing - and a control that can only replace the screen
+ * makes people wary of pressing it at all, which is how the drift got noticed.
+ *
+ * Three shapes, one behaviour:
+ *
+ *  - `<a href="${navHref(page, params)}" onclick="return navLink(event, page, params)">`
+ *    is the normal one. The href is what the browser follows; navLink is what a
+ *    plain click does instead, keeping it inside the app (and inside navigate()'s
+ *    unsaved-work guards). A modified click is handed straight back to the browser -
+ *    cancelling it is exactly what would break "open in a new tab".
+ *  - A click REGION that cannot be an anchor - a card or a table row, which hold
+ *    their own buttons - keeps its handler and uses navGo (plus navAux for the
+ *    middle button), which opens the second tab itself.
+ *  - Controls that only act on the screen in front of you stay buttons: Save, the
+ *    filters, the modals, and the back/breadcrumb links that exist to *leave* a
+ *    place rather than to point at one.
+ */
+function navHref(page, params = {}) { return esc(hashFor(page, params)); }
+
+/** The same params as a JS literal for the handler beside that href. JSON, then
+ *  HTML-escaped: the browser decodes the attribute before the JS engine sees it, so
+ *  a quote in an id or a search term cannot break out of the call. */
+function navParams(params = {}) { return esc(JSON.stringify(params)); }
+
+function navLink(e, page, params = {}) {
+  if (navBrowserClick(e)) return true;
+  navigate(page, params);
+  return false;
+}
+
+/** A click region's plain click behaves like the link it isn't; a modified one opens
+ *  a tab, since there is no href here for the browser to follow. */
+function navGo(e, page, params = {}) {
+  if (navBrowserClick(e)) { window.open(hashFor(page, params), '_blank'); return; }
+  navigate(page, params);
+}
+
+/** Middle-click on a click region. Only the middle button: the right one opens the
+ *  context menu, and Chrome reports that as an auxclick too. */
+function navAux(e, page, params = {}) {
+  if (!e || e.button !== 1) return;
+  e.preventDefault();
+  window.open(hashFor(page, params), '_blank');
+}
+
+/** A click aimed at the browser rather than at the app. */
+function navBrowserClick(e) {
+  return !!e && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0);
+}
+
 function parseHash() {
   const m = location.hash.match(/^#\/([\w-]+)(?:\?(.*))?$/);
   if (!m || !PAGES.has(m[1])) return { page: 'dashboard', params: {} };
@@ -371,17 +427,18 @@ function toggleNotifications(e) {
       ${_pendingApprovals.length === 0
         ? '<div class="popover-empty">You’re all caught up.<br>No pending approvals.</div>'
         : _pendingApprovals.slice(0, 6).map(a => `
-          <div class="popover-item" onclick="navigate('approvals')">
+          <a class="popover-item" href="${navHref('approvals')}" onclick="return navLink(event,'approvals')">
             <div class="pi-icon" style="background:var(--warn-dim);color:var(--warn)">${ICONS.clock}</div>
             <div style="flex:1;min-width:0">
               <div style="font-size:12.5px;font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.label || a.testTitle || 'Approval request')}</div>
               <div class="t-meta">Awaiting approval · ${relTime(a.createdAt)}</div>
             </div>
-          </div>`).join('')}
+          </a>`).join('')}
     </div>
     ${_pendingApprovals.length ? `
     <div class="popover-footer">
-      <button class="btn-ghost btn-sm" onclick="navigate('approvals')">View all approvals ${ICONS.arrowR}</button>
+      <a class="btn-ghost btn-sm" href="${navHref('approvals')}" onclick="return navLink(event,'approvals')"
+        >View all approvals ${ICONS.arrowR}</a>
     </div>` : ''}`;
   pop.classList.remove('hidden');
 }
@@ -411,10 +468,10 @@ function toggleUserMenu(e) {
           : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg> Switch to dark theme'}
       </button>
       ${currentUser?.role === 'ADMIN' ? `
-      <button class="menu-item" onclick="navigate('admin')">
+      <a class="menu-item" href="${navHref('admin')}" onclick="return navLink(event,'admin')">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M6 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/></svg>
         Admin &amp; settings
-      </button>` : ''}
+      </a>` : ''}
       <button class="menu-item" onclick="toggleUserMenu(event);openChangePasswordModal()">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
         Change password
@@ -522,17 +579,23 @@ async function runGlobalSearch() {
     ${pageHits.length ? `
       <div class="search-result-group">Pages</div>
       ${pageHits.map(p => `
-        <div class="search-result" data-idx="${++i}" onmouseenter="searchHover(this)" onclick="searchGo('${p.page}')">
+        <a class="search-result" data-idx="${++i}" onmouseenter="searchHover(this)"
+           href="${navHref(p.page)}" onclick="return searchGo(event,'${p.page}')">
           ${ICONS.arrowR}<span class="sr-title">${esc(p.label)}</span>
-        </div>`).join('')}` : ''}
+        </a>`).join('')}` : ''}
     ${testHits.length ? `
       <div class="search-result-group">Verifications</div>
-      ${testHits.map(t => `
-        <div class="search-result" data-idx="${++i}" onmouseenter="searchHover(this)" onclick="searchGoTest('${esc(t.testId || '')}')">
+      ${testHits.map(t => {
+        // The hit's own Test ID where it has one, else what was typed - decided here
+        // so the link and the plain click cannot open different searches.
+        const search = t.testId || q;
+        return `
+        <a class="search-result" data-idx="${++i}" onmouseenter="searchHover(this)"
+           href="${navHref('tests', { search })}" onclick="return searchGo(event,'tests',${navParams({ search })})">
           ${ICONS.doc}
           <span class="sr-title">${esc(t.title)}</span>
           <span class="sr-meta">${esc(t.testId || '')}</span>
-        </div>`).join('')}` : ''}`;
+        </a>`; }).join('')}` : ''}`;
   showSearchResults(box);
 }
 
@@ -542,13 +605,16 @@ function showRecentSearchResults(box) {
   if (!recents.length) { box.classList.add('hidden'); return; }
   box.innerHTML = `
     <div class="search-result-group">Recent</div>
-    ${recents.map((r, i) => `
-      <div class="search-result" data-idx="${i}" onmouseenter="searchHover(this)"
-           onclick="searchGoRecent('${escJs(r.versionTestId)}')">
+    ${recents.map((r, i) => {
+      const params = { versionTestId: r.versionTestId, versionId: r.versionId, projectId: r.projectId };
+      return `
+      <a class="search-result" data-idx="${i}" onmouseenter="searchHover(this)"
+         href="${navHref('test-execute', params)}"
+         onclick="return searchGo(event,'test-execute',${navParams(params)})">
         ${ICONS.clock}
         <span class="sr-title">${esc(r.title || r.testId || 'Verification')}</span>
         <span class="sr-meta">${esc(relTime(r.at))}</span>
-      </div>`).join('')}`;
+      </a>`; }).join('')}`;
   showSearchResults(box);
 }
 

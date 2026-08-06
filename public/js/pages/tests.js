@@ -65,10 +65,14 @@ function setupDetailFrom(data) {
   return vals[0] || '';
 }
 
-// Execute button whose label tracks the status; a setupId deep-links to that setup.
+// Execute control whose label tracks the status; a setupId deep-links to that setup.
+// It opens another page, so it is a link wearing a button's clothes (navLink,
+// app.js) - a run can be started in its own tab, leaving this list where it is.
 function vdExecBtn(vt, versionId, projectId, status, setupId) {
-  const extra = setupId ? `,setupId:'${escJs(setupId)}'` : '';
-  return `<button class="btn-secondary btn-sm" onclick="navigate('test-execute',{versionTestId:'${vt.id}',versionId:'${versionId}',projectId:'${projectId}'${extra}})">${ICONS.play} ${execActionLabel(status)}</button>`;
+  const params = { versionTestId: vt.id, versionId, projectId, ...(setupId ? { setupId } : {}) };
+  return `<a class="btn-secondary btn-sm" href="${navHref('test-execute', params)}"
+    onclick="event.stopPropagation();return navLink(event,'test-execute',${navParams(params)})"
+    >${ICONS.play} ${execActionLabel(status)}</a>`;
 }
 // Verification-level manage actions (reset / unlink) - never per-setup.
 function vdManageBtns(vt, versionId, projectId, started) {
@@ -803,7 +807,8 @@ async function renderTests(params = {}) {
       <div class="bulk-bar hidden" id="vt-bulkbar">
         <span class="bulk-count"><b id="vt-sel-count">0</b> selected</span>
         <div class="btn-row" style="margin-left:auto">
-          <button class="btn-secondary btn-sm" id="vt-compare-btn" onclick="compareSelected()">${ICONS.compare} Compare</button>
+          <button class="btn-secondary btn-sm" id="vt-compare-btn" onclick="compareSelected(event)"
+                  onauxclick="compareSelected(event)">${ICONS.compare} Compare</button>
           <button class="btn-secondary btn-sm" onclick="openBulkAddToVersion()">${ICONS.plus} Add to version</button>
           <button class="btn-secondary btn-sm" onclick="openBulkRemoveFromVersion()">Remove from version</button>
           <button class="btn-danger btn-sm" onclick="bulkDeleteTests()">${ICONS.trash} Delete</button>
@@ -1032,14 +1037,21 @@ function onVerifSelect() {
   }
 }
 
-/** Bulk-bar action: open the two selected verifications side by side. */
-function compareSelected() {
+/**
+ * Bulk-bar action: open the two selected verifications side by side. Which two is
+ * decided by the ticks on screen, so this cannot carry an href - but a modified
+ * click still opens the comparison in its own tab (navGo, app.js), keeping the
+ * selection here intact.
+ */
+function compareSelected(e) {
   const ids = selectedTestIds();
   if (ids.length !== 2) {
     toast(`Select exactly two verifications to compare - ${ids.length} selected`, 'error');
     return;
   }
-  navigate('compare', { left: ids[0], right: ids[1] });
+  const params = { left: ids[0], right: ids[1] };
+  if (e && e.type === 'auxclick') return navAux(e, 'compare', params);
+  navGo(e, 'compare', params);
 }
 
 /**

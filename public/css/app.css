@@ -294,8 +294,10 @@ strong { font-weight: 600; }
   padding: 8px 12px; cursor: pointer;
   border-radius: var(--radius-sm);
   margin: 0 4px;
+  color: var(--text-primary); text-decoration: none;
 }
 .search-result:hover, .search-result.selected { background: var(--bg-hover); }
+.search-result:hover { color: var(--text-primary); text-decoration: none; }
 .search-result svg { color: var(--text-muted); flex-shrink: 0; }
 .search-result .sr-title { font-weight: 500; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-result .sr-meta { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-muted); }
@@ -343,8 +345,9 @@ strong { font-weight: 600; }
   display: flex; gap: 10px; align-items: flex-start;
   padding: 10px 12px; border-radius: var(--radius);
   cursor: pointer;
+  color: var(--text-primary); text-decoration: none;
 }
-.popover-item:hover { background: var(--bg-hover); }
+.popover-item:hover { background: var(--bg-hover); color: var(--text-primary); text-decoration: none; }
 .popover-item .pi-icon {
   width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
@@ -370,7 +373,8 @@ strong { font-weight: 600; }
   font-size: 13px; color: var(--text-primary);
   transition: background var(--t-fast);
 }
-.menu-item:hover { background: var(--bg-hover); }
+.menu-item { cursor: pointer; text-decoration: none; }
+.menu-item:hover { background: var(--bg-hover); color: var(--text-primary); text-decoration: none; }
 .menu-item svg { color: var(--text-muted); }
 .menu-item.danger { color: var(--fail); }
 .menu-item.danger svg { color: var(--fail); }
@@ -1710,6 +1714,12 @@ kbd {
 .mb-16 { margin-bottom: 16px; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+
+/* A record's name used as the link to its page (inside a card that is itself
+   clickable). It must read as the heading it already was, so it takes no link
+   colour or underline of its own - the card's hover carries the affordance. */
+.nav-title { color: inherit; text-decoration: none; }
+.nav-title:hover { color: inherit; text-decoration: none; }
 
 .clickable-title {
   cursor: pointer;

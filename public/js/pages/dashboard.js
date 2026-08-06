@@ -59,7 +59,7 @@ async function renderDashboard(params = {}) {
         </div>
         <div class="page-body">
           ${emptyState('No projects yet', 'Create your first project to start managing verification runs.', {
-            action: { label: 'Create Project', onclick: "navigate('projects')" },
+            action: { label: 'Create Project', page: 'projects' },
           })}
         </div>`;
       return;
@@ -138,7 +138,7 @@ async function renderDashboard(params = {}) {
           <p class="subtitle">${dashSinceLastVisit(recentActivity)}</p>
         </div>
         <div class="btn-row">
-          <button class="btn-secondary" onclick="navigate('projects')">${ICONS.plus} New Version</button>
+          <a class="btn-secondary" href="${navHref('projects')}" onclick="return navLink(event,'projects')">${ICONS.plus} New Version</a>
         </div>
       </div>
 
@@ -177,7 +177,8 @@ async function renderDashboard(params = {}) {
         <section class="card flush" id="dash-verif-card" style="margin-bottom:16px">
           <div class="card-header">
             <span class="card-title" style="font-size:14px">Verifications</span>
-            <button class="btn-ghost btn-sm" onclick="openDashFilterInVersion()">Open in version view ${ICONS.arrowR}</button>
+            <button class="btn-ghost btn-sm" onclick="openDashFilterInVersion(event)"
+                    onauxclick="openDashFilterInVersion(event)">Open in version view ${ICONS.arrowR}</button>
           </div>
           ${dashStatStripHtml(s)}
           <div class="table-wrap">
@@ -198,7 +199,7 @@ async function renderDashboard(params = {}) {
         <section class="card">
           <div class="card-header">
             <span class="card-title" style="font-size:14px">Recent activity</span>
-            <button class="btn-ghost btn-sm" onclick="navigate('audit')">View audit trail ${ICONS.arrowR}</button>
+            <a class="btn-ghost btn-sm" href="${navHref('audit')}" onclick="return navLink(event,'audit')">View audit trail ${ICONS.arrowR}</a>
           </div>
           ${recentActivity.length
             ? `<div class="feed">${recentActivity.slice(0, 10).map(feedItem).join('')}</div>`
@@ -259,10 +260,10 @@ function dashWorkQueueHtml(vTests, approvals, s, versionId) {
   const groups = [];
 
   if (inProgress.length) groups.push(dashWqGroup('',
-    inProgress.map(vt => dashWqRow(vt, { kind: 'resume', btnClass: 'btn-primary', icon: ICONS.play, action: 'Resume', onclick: dashExecNav(vt), progress: dashResumeProgress(vt) }))));
+    inProgress.map(vt => dashWqRow(vt, { kind: 'resume', btnClass: 'btn-primary', icon: ICONS.play, action: 'Resume', nav: dashExecTarget(vt), progress: dashResumeProgress(vt) }))));
 
   if (failed.length) groups.push(dashWqGroup('Investigate failures',
-    failed.map(vt => dashWqRow(vt, { kind: 'fail', btnClass: 'btn-secondary', action: 'Review', onclick: `openTestContentModal('${vt.id}','${versionId}')`, secondary: { label: 'Re-execute', onclick: dashExecNav(vt) } }))));
+    failed.map(vt => dashWqRow(vt, { kind: 'fail', btnClass: 'btn-secondary', action: 'Review', onclick: `openTestContentModal('${vt.id}','${versionId}')`, secondary: { label: 'Re-execute', nav: dashExecTarget(vt) } }))));
 
   if (blocked.length) groups.push(dashWqGroup('Unblock',
     blocked.map(vt => dashWqRow(vt, { kind: 'blocked', btnClass: 'btn-secondary', action: 'Open', onclick: `openTestContentModal('${vt.id}','${versionId}')` }))));
@@ -300,9 +301,24 @@ function dashWorkQueueHtml(vTests, approvals, s, versionId) {
 
 function dashByLastExecDesc(a, b) { return (b.lastExecutedAt || '').localeCompare(a.lastExecutedAt || ''); }
 
-function dashExecNav(vt) {
+/** Where executing this verification goes - as a target, so the same value can be
+ *  both a link's href and its plain-click navigation. */
+function dashExecTarget(vt) {
   const { projectId, versionId } = _dashCtx;
-  return `navigate('test-execute',{versionTestId:'${vt.id}',versionId:'${versionId}',projectId:'${projectId}'})`;
+  return { page: 'test-execute', params: { versionTestId: vt.id, versionId, projectId } };
+}
+
+/**
+ * One control in a work-queue row: a real link when it opens another page, a button
+ * when it opens a modal or acts here (see navLink in app.js).
+ */
+function dashActionHtml(cls, o, style = '') {
+  const inner = `${o.icon || ''} ${esc(o.label)}`;
+  const styleAttr = style ? ` style="${style}"` : '';
+  return o.nav
+    ? `<a class="${cls}" href="${navHref(o.nav.page, o.nav.params)}"
+         onclick="return navLink(event,'${o.nav.page}',${navParams(o.nav.params)})"${styleAttr}>${inner}</a>`
+    : `<button class="${cls}" onclick="${o.onclick}"${styleAttr}>${inner}</button>`;
 }
 
 function dashAssignedToMe(vt) {
@@ -329,7 +345,7 @@ function dashWqRow(vt, o) {
   const progress = o.progress
     ? `<div class="wq-progress"><div class="wq-progress-bar"><span style="width:${pct}%"></span></div><span class="wq-progress-label">${o.progress.done}/${o.progress.total} ${esc(o.progress.unit || '')}</span></div>`
     : (vt.lastExecutedAt ? `<span class="wq-meta">last run ${relTimeTitled(vt.lastExecutedAt)}</span>` : '');
-  const secondary = o.secondary ? `<button class="btn-ghost btn-sm" onclick="${o.secondary.onclick}">${esc(o.secondary.label)}</button>` : '';
+  const secondary = o.secondary ? dashActionHtml('btn-ghost btn-sm', o.secondary) : '';
   return `
     <div class="wq-item wq-${o.kind}">
       <div class="wq-main">
@@ -342,7 +358,7 @@ function dashWqRow(vt, o) {
       </div>
       <div class="wq-actions">
         ${secondary}
-        <button class="${o.btnClass}" onclick="${o.onclick}" style="padding:5px 11px;font-size:12px">${o.icon || ''} ${esc(o.action)}</button>
+        ${dashActionHtml(o.btnClass, { label: o.action, icon: o.icon, nav: o.nav, onclick: o.onclick }, 'padding:5px 11px;font-size:12px')}
       </div>
     </div>`;
 }
@@ -352,17 +368,18 @@ function dashWqApprovalRow(a) {
     <div class="wq-item wq-approval">
       <div class="wq-main">
         <div class="wq-title-row">
-          <span class="clickable-title" onclick="navigate('approvals')">${esc(a.label || a.testTitle || 'Version approval')}</span>
+          <a class="clickable-title" href="${navHref('approvals')}" onclick="return navLink(event,'approvals')"
+            >${esc(a.label || a.testTitle || 'Version approval')}</a>
         </div>
         <span class="wq-meta">requested ${relTimeTitled(a.createdAt)}${a.requesterName ? ` · ${esc(a.requesterName)}` : ''}</span>
       </div>
-      <div class="wq-actions"><button class="btn-secondary btn-sm" onclick="navigate('approvals')">Review</button></div>
+      <div class="wq-actions">${dashActionHtml('btn-secondary btn-sm', { label: 'Review', nav: { page: 'approvals', params: {} } })}</div>
     </div>`;
 }
 
 function dashWqRecentRow(r, vt) {
   const { projectId, versionId } = _dashCtx;
-  const go = `navigate('test-execute',{versionTestId:'${r.versionTestId}',versionId:'${versionId}',projectId:'${projectId}'})`;
+  const nav = { page: 'test-execute', params: { versionTestId: r.versionTestId, versionId, projectId } };
   // Prefer the live verification record so edited IDs/titles stay current; fall
   // back to the cached snapshot only if it isn't in the list for some reason.
   const testId = vt?.test?.testId || r.testId;
@@ -372,11 +389,12 @@ function dashWqRecentRow(r, vt) {
       <div class="wq-main">
         <div class="wq-title-row">
           <span class="mono wq-id">${esc(testId || '-')}</span>
-          <span class="clickable-title" onclick="${go}">${esc(title || 'Verification')}</span>
+          <a class="clickable-title" href="${navHref(nav.page, nav.params)}"
+             onclick="return navLink(event,'${nav.page}',${navParams(nav.params)})">${esc(title || 'Verification')}</a>
         </div>
         <span class="wq-meta">opened ${relTimeTitled(r.at)}</span>
       </div>
-      <div class="wq-actions"><button class="btn-ghost btn-sm" onclick="${go}">Open</button></div>
+      <div class="wq-actions">${dashActionHtml('btn-ghost btn-sm', { label: 'Open', nav })}</div>
     </div>`;
 }
 
@@ -456,7 +474,7 @@ function dashVerifRowHtml(vt) {
       <td><span class="clickable-title" onclick="openTestContentModal('${vt.id}','${versionId}')">${esc(vt.test?.title || '-')}</span></td>
       <td>
         <div style="display:inline-flex;gap:6px;flex-wrap:nowrap">
-          <button class="btn-secondary btn-sm" onclick="navigate('test-execute',{versionTestId:'${vt.id}',versionId:'${versionId}',projectId:'${projectId}'})">${ICONS.play} Execute</button>
+          ${dashActionHtml('btn-secondary btn-sm', { label: 'Execute', icon: ICONS.play, nav: dashExecTarget(vt) })}
           <button class="btn-ghost btn-sm" onclick="openTestContentModal('${vt.id}','${versionId}')">View</button>
         </div>
       </td>
@@ -482,7 +500,7 @@ function renderDashVerifRows() {
 
   const foot = document.getElementById('dash-verif-foot');
   if (foot) foot.innerHTML = list.length > shown.length
-    ? `Showing ${shown.length} of ${list.length}, attention items first. <a href="#" onclick="openDashFilterInVersion();return false">Open in version view →</a>`
+    ? `Showing ${shown.length} of ${list.length}, attention items first. <a href="#" onclick="openDashFilterInVersion(event);return false" onauxclick="openDashFilterInVersion(event)">Open in version view →</a>`
     : `${list.length} verification${list.length === 1 ? '' : 's'}${_dashFilter ? ' shown' : ', attention items first'}`;
 }
 
@@ -495,10 +513,14 @@ function filterDashTests(status) {
   renderDashVerifRows();
 }
 
-function openDashFilterInVersion() {
+/** The version view, filtered the way this screen is filtered right now - which is
+ *  why it has no fixed href: navGo/navAux still give it a modified click. */
+function openDashFilterInVersion(e) {
   const { projectId, versionId } = _dashCtx;
   if (!projectId || !versionId) return;
-  navigate('version-detail', { projectId, versionId, status: _dashFilter || 'ALL' });
+  const params = { projectId, versionId, status: _dashFilter || 'ALL' };
+  if (e && e.type === 'auxclick') return navAux(e, 'version-detail', params);
+  navGo(e, 'version-detail', params);
 }
 
 function switchDashVersion(vid) {

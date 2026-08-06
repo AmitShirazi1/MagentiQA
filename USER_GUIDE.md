@@ -143,6 +143,22 @@ including the filters and sorting you applied. Reload, bookmark it, or paste it 
 a colleague and they see the same list. The browser's **Back** and **Forward**
 buttons move between pages, and editing the address by hand navigates too.
 
+**Open anything in a second tab.** Everything that points at another page is a real
+link - the sidebar and the logo, global search results, the notifications bell, the
+account menu's **Admin & settings**, project and version cards, the version chips in
+any list, **Execute**, the audit trail's context chips, **Compare in detail**. So
+**Ctrl-click** (**⌘-click**), middle-click or *Open link in new tab* opens it
+**beside** what you are doing rather than replacing it, and right-click offers *Copy
+link address*. A plain click goes there in this tab exactly as before, asking first
+if that would lose unsaved work. Cards and table rows are not links (they hold their
+own buttons), but Ctrl-click and middle-click open those in a new tab too.
+
+Two things follow. A tab you open shows what is **saved**, so press Save first if you
+want your changes to be in it - until then they live only in the tab you typed them
+in. And a control that acts on the screen in front of you stays a button: **Save**,
+the filters, the dialogs, and the **Back** and breadcrumb links, whose whole purpose
+is to leave a place rather than to point at one.
+
 ---
 
 ## 4. Dashboard
@@ -561,16 +577,11 @@ Released version is usually the interesting one to compare against).
 to its project and to the version's own page, and says how many verifications it
 holds.
 
-**Everything on this screen that points somewhere is a real link** - the project and
-version names in each heading, the project in the Version section, and **Compare in
-detail** on a row. **Ctrl-click** (**⌘-click**), middle-click or *Open link in new
-tab* opens the target in a second tab and leaves this comparison exactly as you left
-it, staged changes and all - so you can go and look at something without giving up
-the diff you are reading. A plain click goes there in this tab, asking first if that
-would lose unsaved work. A tab opened this way shows what is **saved**: press Save
-first and it will be there, and while your changes are still unsaved they exist only
-in the tab you typed them in. (The **Compare** and **Save** buttons are buttons -
-they act on this screen rather than pointing at another.)
+This screen is where opening a link in a
+[second tab](#3-getting-around-the-sidebar) earns its keep: the project and version
+names in each heading, and **Compare in detail** on a row, all open beside the
+comparison instead of replacing it - staged changes and all - so you can go and check
+something without giving up the diff you are reading.
 
 **The Verifications section** puts one row per verification, matched between the
 two sides. Matching works down from the most certain evidence to the least:

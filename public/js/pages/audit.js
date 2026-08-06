@@ -469,10 +469,13 @@ function auditFlatten(v) {
 
 // ── Context chips ────────────────────────────────────────────────────────────
 
-/** Open the record a chip points at (the modal closes first). */
-function auditGoto(page, params) {
+/** Open the record a chip points at. The modal closes first - unless the reader
+ *  asked for a new tab, where nothing about this screen should change. */
+function auditGoto(e, page, params) {
+  if (navBrowserClick(e)) return true;
   closeModal();
   navigate(page, params);
+  return false;
 }
 
 /** A clickable chip for a resolved reference; plain text when unreachable. */
@@ -482,18 +485,22 @@ function auditRefChip(ref, labelOverride) {
   if (ref.deleted) return `<span class="tag" title="This record no longer exists">${text} (deleted)</span>`;
 
   // A ref's own `id` is the record; `projectId`/`versionId` locate it in the tree.
-  const version = (projectId, versionId) => `auditGoto('version-detail',{projectId:'${escJs(projectId)}',versionId:'${escJs(versionId)}'})`;
-  let goto = null;
-  if (ref.kind === 'project') goto = `auditGoto('project-versions',{projectId:'${escJs(ref.id)}'})`;
-  else if (ref.kind === 'version' && ref.projectId) goto = version(ref.projectId, ref.id);
-  else if (ref.kind === 'versionTest' && ref.projectId && ref.versionId) goto = version(ref.projectId, ref.versionId);
-  else if (ref.kind === 'test' && ref.testId) goto = `auditGoto('tests',{search:'${escJs(ref.testId)}'})`;
+  // The target is a {page, params} pair, so the chip can carry both a real href and
+  // the click that keeps a plain press inside the app.
+  const version = (projectId, versionId) => ({ page: 'version-detail', params: { projectId, versionId } });
+  let target = null;
+  if (ref.kind === 'project') target = { page: 'project-versions', params: { projectId: ref.id } };
+  else if (ref.kind === 'version' && ref.projectId) target = version(ref.projectId, ref.id);
+  else if (ref.kind === 'versionTest' && ref.projectId && ref.versionId) target = version(ref.projectId, ref.versionId);
+  else if (ref.kind === 'test' && ref.testId) target = { page: 'tests', params: { search: ref.testId } };
   else if (ref.kind === 'pdfArchive') {
-    goto = `auditGoto('verifications-archive',${ref.projectId ? `{projectId:'${escJs(ref.projectId)}'}` : '{}'})`;
+    target = { page: 'verifications-archive', params: ref.projectId ? { projectId: ref.projectId } : {} };
   }
 
-  if (!goto) return `<span class="tag">${text}</span>`;
-  return `<button type="button" class="tag link-chip" onclick="${goto}" title="Open ${esc(ref.label)}">${text}</button>`;
+  if (!target) return `<span class="tag">${text}</span>`;
+  return `<a class="tag link-chip" href="${navHref(target.page, target.params)}"
+    onclick="return auditGoto(event,'${target.page}',${navParams(target.params)})"
+    title="Open ${esc(ref.label)}">${text}</a>`;
 }
 
 /** The modal's "Where" block - one labelled row per resolved reference. */
