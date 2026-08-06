@@ -561,6 +561,17 @@ Released version is usually the interesting one to compare against).
 to its project and to the version's own page, and says how many verifications it
 holds.
 
+**Everything on this screen that points somewhere is a real link** - the project and
+version names in each heading, the project in the Version section, and **Compare in
+detail** on a row. **Ctrl-click** (**⌘-click**), middle-click or *Open link in new
+tab* opens the target in a second tab and leaves this comparison exactly as you left
+it, staged changes and all - so you can go and look at something without giving up
+the diff you are reading. A plain click goes there in this tab, asking first if that
+would lose unsaved work. A tab opened this way shows what is **saved**: press Save
+first and it will be there, and while your changes are still unsaved they exist only
+in the tab you typed them in. (The **Compare** and **Save** buttons are buttons -
+they act on this screen rather than pointing at another.)
+
 **The Verifications section** puts one row per verification, matched between the
 two sides. Matching works down from the most certain evidence to the least:
 
@@ -654,11 +665,7 @@ Two cases where adding is not offered, both explained in place:
 
 **Going deeper.** Where two sides hold genuinely different verifications, **Compare
 in detail** opens the verification comparison for that pair, with its steps and
-setups. It is an ordinary link: **Ctrl-click** (**⌘-click**), middle-click or *Open
-link in new tab* puts it in a second tab and leaves this comparison exactly as you
-left it, staged changes and all - so you can look without giving anything up. That
-second tab reads what is saved, so edits you have not saved here are not in it. A
-plain click goes there in this tab, asking first if that would lose unsaved work.
+setups - in this tab, or in its own if you Ctrl-click it.
 
 **Saving.** As on the verification screen, a dot marks a side with unsaved changes,
 **Save both** counts exactly how many writes it will make, and leaving asks first.
