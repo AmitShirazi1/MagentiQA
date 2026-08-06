@@ -745,10 +745,12 @@ function cvRowHtml(r, k) {
   const shared = !!li && !!ri && li.testDefId === ri.testDefId;
 
   // Two genuinely different records deserve the full field-by-field diff, which
-  // is the screen this one sits beside.
+  // is the screen this one sits beside. It is a real link (see cvDrill) so it can
+  // be taken to a second tab instead of away from this comparison.
   const drill = li && ri && !shared
-    ? `<button class="btn-ghost btn-sm cv-drill" title="Open the full verification diff"
-         onclick="cvDrill(${k})">${ICONS.compare} Compare in detail</button>`
+    ? `<a class="btn-ghost btn-sm cv-drill" href="${esc(hashFor('compare', cvDrillParams(li, ri)))}"
+         title="Open the full verification diff - Ctrl/⌘-click or middle-click to open it in a new tab and keep this comparison"
+         onclick="return cvDrill(${k}, event)">${ICONS.compare} Compare in detail</a>`
     : '';
   // Each side's cell already names its own verification, so the label column
   // carries the Test ID only where it is genuinely ONE value - and otherwise the
@@ -1177,13 +1179,29 @@ async function cvConvert(testDefId) {
   } catch (err) { toast(err.message, 'error'); }
 }
 
-/** Open the verification diff for this pair - two records, so two sides. */
-function cvDrill(k) {
+/**
+ * Open the verification diff for this pair - two records, so two sides.
+ *
+ * The control is an ordinary link to that screen's own URL, so the browser's own
+ * ways of opening one apply: Ctrl/⌘-click, middle-click or "Open link in new tab"
+ * put the pair in a second tab and leave this comparison untouched - including
+ * whatever is staged and unsaved on it, which is exactly why a reader wants the
+ * second tab. A plain click stays in the app, where navigate() guards leaving with
+ * unsaved work; a modified one is handed straight back to the browser, because
+ * cancelling it here is what would break "open in a new tab".
+ */
+function cvDrill(k, e) {
+  if (e && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)) return true;
   const r = _cv.align[k];
   const li = cvItemAt(_cv.left, r.li), ri = cvItemAt(_cv.right, r.ri);
-  if (!li || !ri || li.testDefId === ri.testDefId) return;
-  navigate('compare', { left: li.testDefId, right: ri.testDefId });
+  if (!li || !ri || li.testDefId === ri.testDefId) return false;
+  navigate('compare', cvDrillParams(li, ri));
+  return false;
 }
+
+/** The pair as the Compare tab's own parameters - one source for the link's href
+ *  and for the in-app navigation, so both open the same screen. */
+function cvDrillParams(li, ri) { return { left: li.testDefId, right: ri.testDefId }; }
 
 // ── Render / re-diff ──────────────────────────────────────────────────────────
 
