@@ -654,7 +654,11 @@ Two cases where adding is not offered, both explained in place:
 
 **Going deeper.** Where two sides hold genuinely different verifications, **Compare
 in detail** opens the verification comparison for that pair, with its steps and
-setups.
+setups. It is an ordinary link: **Ctrl-click** (**⌘-click**), middle-click or *Open
+link in new tab* puts it in a second tab and leaves this comparison exactly as you
+left it, staged changes and all - so you can look without giving anything up. That
+second tab reads what is saved, so edits you have not saved here are not in it. A
+plain click goes there in this tab, asking first if that would lose unsaved work.
 
 **Saving.** As on the verification screen, a dot marks a side with unsaved changes,
 **Save both** counts exactly how many writes it will make, and leaving asks first.
