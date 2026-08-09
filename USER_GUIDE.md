@@ -340,9 +340,12 @@ Once a version is **Verified**, **Released** or **Obsolete** it is a closed reco
 and MagentiQA stops anything being *added* to it:
 
 - The version page has no **Add Test** button.
-- The version doesn't appear in any **Link to version** picker (New, Duplicate and
-  Edit verification, the bulk **Add to version** action, and the import pages), and
-  a project whose every version is closed drops out of those pickers entirely.
+- The version isn't offered as a link *target* anywhere: the **Link to version**
+  picker on New and Duplicate, the **Linked versions** rows on Edit, the bulk
+  **Add to version** action, and the import pages all leave it out, and a project
+  whose every version is closed drops out of those pickers entirely. A link that
+  already points at a closed version still shows in the Edit rows, marked
+  *(Released - closed)*, so it remains visible and removable.
 - An import can't target it either; it is refused with an explanation.
 
 The reason is traceability: the report that was approved lists exactly the
@@ -408,17 +411,14 @@ both columns means the definition is in the library but isn't linked anywhere ye
 
 A verification belongs to **one project** - it can be linked to as many of that
 project's versions as you like, but never to a version of a second project. The
-project is decided by the first version you link it to, and from then on the
-pickers only offer that project. You cannot re-point a linked verification at
-another project; instead:
-
-- **To use the same content in another project**, hit **Duplicate**. The copy is a
-  separate verification with its own Test ID and **no links at all**, so you're
-  free to link it to any project's version - and the original keeps its history
-  where it is.
-- **To genuinely move one**, unlink it from every version it's in (**Remove from
-  version**). With no links left it becomes an *unlinked* verification again, and
-  can be linked wherever you want. Note that unlinking discards that link's runs.
+project is decided by the first version you link it to. You can still re-point it
+later, from the **Linked versions** section of the **Edit** form (below) or with
+**Remove from version**, but because a verification can't straddle two projects,
+moving it to another one drops every link it has to the old project - and
+unlinking discards that link's recorded runs. When you want the same content in
+two projects at once, don't move it: hit **Duplicate**. The copy is a separate
+verification with its own Test ID and **no links at all**, so you're free to link
+it wherever you like, and the original keeps its history where it is.
 
 **Sort by any column.** Click a column heading to sort by it: first click
 ascending, second descending, third back to the default tag-hierarchy order. The
@@ -452,14 +452,32 @@ The **New Verification** (and **Duplicate**) form ends with an optional **Link t
 version** section: pick a **Project** and then one of its **Versions** - the same
 cascading choice as on the dashboard - to add the verification to that version the
 moment it's created, which is also what decides its project. Leave it on *"Don't
-link to a version"* to just save it to the library and link it later. The **Edit**
-form carries the same picker for adding the verification to a *further* version of
-the project it already belongs to (it stays in the versions it's already in, and
-picking one it already belongs to changes nothing).
+link to a version"* to just save it to the library and link it later.
+
+The **Edit** form ends with **Linked versions**, which shows where the
+verification actually lives: **one row per link**, each with the project and
+version it points at already selected. From there you can
+
+- **switch a link** - change the row's **Version** to move the verification to a
+  different version of the same project;
+- **move the verification to another project** - change the row's **Project**.
+  Since a verification can only be in one project, the rows for the old project
+  disappear as soon as you do, and you pick a version in the new project;
+- **unlink** - remove the row with the trash button;
+- **add a link** - **Add version** appends a row, already in the project the
+  verification belongs to.
+
+Nothing is applied until you hit **Save Changes**. While you edit, a warning under
+the rows names every version the save would unlink from, and saving asks you to
+confirm before it does - unlinking deletes everything recorded against that link
+(its executions, signatures and evidence), and that can't be undone. Adding a link
+never destroys anything and isn't confirmed.
 
 The pickers only offer versions that are still **open** (Draft or In Verification).
 A version that has been Verified, Released or made Obsolete is a closed record, so
-nothing can be added to it - see [Frozen versions](#frozen-versions).
+nothing can be added to it - see [Frozen versions](#frozen-versions). An existing
+link to such a version is still listed, marked *(Released - closed)*, so you can
+see it and remove it if it landed in the wrong place.
 
 Because the Test ID is the identity, two verifications may share a title, a set of
 tags, or both - creating one needs nothing but a title. **Duplicate** therefore

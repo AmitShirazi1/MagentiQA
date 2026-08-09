@@ -1570,6 +1570,13 @@ kbd {
 .login-tabs { margin-bottom: 22px; }
 .hint-text { text-align: center; font-size: 11.5px; color: var(--text-muted); margin-top: 14px; line-height: 1.5; }
 
+/* ── Linked-versions editor rows (Edit verification) ─────────────────────────── */
+.link-edit-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px; margin-bottom: 8px; align-items: center;
+}
+
 /* ── Step editor rows (drag-to-reorder) ──────────────────────────────────────── */
 .step-edit-row {
   display: grid;

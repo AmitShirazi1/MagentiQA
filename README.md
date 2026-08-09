@@ -479,9 +479,11 @@ rules can't drift apart:
   and `POST /import/save-batch` refuse with **409** - a version whose verification
   list grew after sign-off would no longer match the report that was approved, and
   its archived PDF would stop matching a freshly generated one. The UI follows suit:
-  frozen versions are absent from every "Link to version" picker (New/Duplicate/Edit
-  verification, both Import pickers) and the version view drops its **Add Test**
-  button.
+  frozen versions are never offered as a link *target* (the New/Duplicate "Link to
+  version" picker, the Edit form's "Linked versions" rows, both Import pickers) and
+  the version view drops its **Add Test** button. An existing link to a frozen
+  version is still rendered in the Edit rows, labelled with its closed state, so it
+  stays visible and removable.
 - **Removing from it is still allowed.** Unlinking a verification (or deleting the
   definition) is the operator's only way to undo a link that landed in the wrong
   version, so it is never blocked.

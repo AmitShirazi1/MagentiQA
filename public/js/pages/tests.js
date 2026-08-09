@@ -1338,7 +1338,7 @@ function openNewTestModal(opts = {}) {
         renderSetupEditor('nt-setup-editor');
       }
       validateNewTest();
-      loadNtLinkTargets('nt', { preselect: opts.linkVersion });
+      loadNtLinkTargets({ preselect: opts.linkVersion });
     } });
 }
 
@@ -1381,22 +1381,20 @@ async function openDuplicateTestModal(testId) {
   } catch (err) { toast(err.message, 'error'); }
 }
 
-// ── "Link to version" picker (New / Edit verification) ────────────────────────
-// Optionally link a verification into a version, using the same Project → Version
-// cascade as the dashboard. Shared by the New (`nt`) and Edit (`et`) modals via an
-// id prefix; loaded once when the modal opens, and the map lets the version
-// dropdown re-populate without another fetch.
+// ── "Link to version" picker (New verification) ───────────────────────────────
+// Optionally link the verification being created into a version, using the same
+// Project → Version cascade as the dashboard. A brand-new definition is linked
+// nowhere yet, so one target is all it needs; the Edit modal, whose verification
+// may already sit in several versions, uses the rows editor further down.
+// Loaded once when the modal opens, and the map lets the version dropdown
+// re-populate without another fetch.
 let _ntLinkVersions = {};   // projectId -> [{ id, name }]
 
-// opts.restrictProjectId - the project the verification already belongs to. Since
-// a verification can only live in one project, that's the only project offered
-// (the server rejects the rest anyway).
-//
 // Verified / Released / Obsolete versions are left out entirely: their scope is
 // closed, so the server would refuse the link (see lib/versions.js). A project
 // whose every version is closed therefore drops out of the project dropdown too.
-async function loadNtLinkTargets(prefix = 'nt', opts = {}) {
-  const projSel = document.getElementById(`${prefix}-link-project`);
+async function loadNtLinkTargets(opts = {}) {
+  const projSel = document.getElementById('nt-link-project');
   if (!projSel) return;
   try {
     const projects = await API.projects.list();
@@ -1405,36 +1403,246 @@ async function loadNtLinkTargets(prefix = 'nt', opts = {}) {
         .then(vs => openVersions(vs).map(v => ({ id: v.id, name: v.name })))
         .catch(() => [])
     ));
-    if (!document.getElementById(`${prefix}-link-project`)) return;   // modal closed mid-load
+    if (!document.getElementById('nt-link-project')) return;   // modal closed mid-load
     _ntLinkVersions = {};
     projects.forEach((p, i) => { _ntLinkVersions[p.id] = versionLists[i]; });
     // Only projects with at least one still-open version can be linked to.
-    let linkable = projects.filter(p => (_ntLinkVersions[p.id] || []).length);
-    if (opts.restrictProjectId) linkable = linkable.filter(p => p.id === opts.restrictProjectId);
+    const linkable = projects.filter(p => (_ntLinkVersions[p.id] || []).length);
     const want = opts.preselect;
     const preselect = want && linkable.some(p => p.id === want.projectId)
       && (_ntLinkVersions[want.projectId] || []).some(v => v.id === want.versionId) ? want : null;
     projSel.innerHTML = `<option value="">Don't link to a version</option>` +
       linkable.map(p => `<option value="${p.id}" ${preselect?.projectId === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
-    ntLinkProjectChanged(prefix);
+    ntLinkProjectChanged();
     // Only after the version dropdown has been repopulated for that project.
     if (preselect) {
-      const verSel = document.getElementById(`${prefix}-link-version`);
+      const verSel = document.getElementById('nt-link-version');
       if (verSel) verSel.value = preselect.versionId;
     }
   } catch { /* leave the default "Don't link" option in place */ }
 }
 
 // Repopulate the version dropdown for the chosen project (disabled until one is).
-function ntLinkProjectChanged(prefix = 'nt') {
-  const pid = document.getElementById(`${prefix}-link-project`)?.value || '';
-  const verSel = document.getElementById(`${prefix}-link-version`);
+function ntLinkProjectChanged() {
+  const pid = document.getElementById('nt-link-project')?.value || '';
+  const verSel = document.getElementById('nt-link-version');
   if (!verSel) return;
   const versions = _ntLinkVersions[pid] || [];
   verSel.disabled = !pid;
   verSel.innerHTML = pid
     ? versions.map(v => `<option value="${v.id}">${esc(v.name)}</option>`).join('')
     : '<option value="">—</option>';
+}
+
+// ── Linked-versions editor (Edit verification) ────────────────────────────────
+// A verification belongs to exactly one project and may be linked to any number
+// of that project's versions. The editor shows ONE ROW PER EXISTING LINK, with
+// the project and version it points at already selected, so an existing link can
+// be switched or removed and new ones added - all from the same place.
+//
+// Two consequences the UI has to be honest about, both surfaced as a live notice
+// under the rows and confirmed again before anything is sent:
+//   - Switching a row's version MOVES that link. The old one is unlinked on save,
+//     and unlinking deletes that link's executions, signatures, evidence, drafts
+//     and approvals (DELETE /api/tests/version/:versionId/:vtId).
+//   - Switching a row's PROJECT can't be done per row: the one-project rule means
+//     every other row goes with it, so the other rows are dropped there and then.
+//
+// State lives here rather than in the DOM so it survives the confirm dialog,
+// which reuses (and therefore clears) the modal body.
+let _etLink = null;   // { projects, versions: {pid:[…]}, original: […], rows: […], seq }
+
+// Load every project and version once, then seed one row per existing link.
+async function loadEtLinkEditor(links) {
+  if (!document.getElementById('et-link-rows')) return;
+  try {
+    const projects = await API.projects.list();
+    const versionLists = await Promise.all(projects.map(p => API.projects.versions(p.id).catch(() => [])));
+    if (!document.getElementById('et-link-rows')) return;   // modal closed mid-load
+    _etLink = {
+      projects: projects.map(p => ({ id: p.id, name: p.name })),
+      versions: {},
+      // Frozen versions are kept in the map: a link that already points at one
+      // must still be displayable (and removable), it just can't be a target.
+      original: (links || []).map(l => ({
+        projectId: l.projectId, projectName: l.projectName,
+        versionId: l.versionId, versionName: l.versionName,
+      })),
+      rows: [],
+      seq: 0,
+    };
+    projects.forEach((p, i) => {
+      _etLink.versions[p.id] = versionLists[i].map(v => ({ id: v.id, name: v.name, status: v.status }));
+    });
+    _etLink.rows = _etLink.original.map(l => ({ key: ++_etLink.seq, projectId: l.projectId, versionId: l.versionId }));
+    renderEtLinks();
+  } catch (err) {
+    const host = document.getElementById('et-link-rows');
+    if (host) host.innerHTML = `<p class="form-error">${ICONS.alert} Couldn't load projects and versions: ${esc(err.message)}</p>`;
+  }
+}
+
+// Versions offered for one row: the project's still-open ones, plus whatever this
+// row already points at (which may be a closed version - unlinking from one is
+// allowed, linking into it is not). A version another row already claims is shown
+// but disabled, so the same link can't be entered twice.
+function etLinkVersionOptions(row) {
+  const taken = new Set(_etLink.rows.filter(r => r.key !== row.key && r.versionId).map(r => r.versionId));
+  const options = [`<option value="" ${row.versionId ? '' : 'selected'}>— pick a version —</option>`];
+  for (const v of _etLink.versions[row.projectId] || []) {
+    const current = v.id === row.versionId;
+    const frozen = isVersionFrozen(v);
+    if (frozen && !current) continue;
+    const disabled = taken.has(v.id) && !current;
+    options.push(`<option value="${v.id}" ${current ? 'selected' : ''} ${disabled ? 'disabled' : ''}>${esc(v.name)}` +
+      `${frozen ? ` (${esc(VERSION_STATE_LABELS[v.status] || v.status)} - closed)` : ''}` +
+      `${disabled ? ' - already listed' : ''}</option>`);
+  }
+  return options.join('');
+}
+
+function etLinkRowHTML(row) {
+  // A project is a candidate if it still has an open version, or if this row is
+  // already in it (so a link into a project whose versions have all closed keeps
+  // showing where it lives).
+  const projects = _etLink.projects.filter(p =>
+    p.id === row.projectId || (_etLink.versions[p.id] || []).some(v => !isVersionFrozen(v)));
+  return `
+    <div class="link-edit-row" data-key="${row.key}">
+      <select class="link-edit-project" aria-label="Project" onchange="etLinkProjectChanged(${row.key}, this.value)">
+        <option value="" ${row.projectId ? '' : 'selected'}>— pick a project —</option>
+        ${projects.map(p => `<option value="${p.id}" ${p.id === row.projectId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+      </select>
+      <select class="link-edit-version" aria-label="Version" ${row.projectId ? '' : 'disabled'}
+              onchange="etLinkVersionChanged(${row.key}, this.value)">
+        ${row.projectId ? etLinkVersionOptions(row) : '<option value="">—</option>'}
+      </select>
+      <button type="button" class="icon-btn" aria-label="Remove this link" title="Remove this link"
+              onclick="etLinkRemoveRow(${row.key})">${ICONS.trash}</button>
+    </div>`;
+}
+
+// focusKey/focusField re-focus the control the user just used, since every change
+// re-renders the whole list (the rows affect each other's option lists).
+function renderEtLinks(focusKey = null, focusField = 'version') {
+  const host = document.getElementById('et-link-rows');
+  if (!host || !_etLink) return;
+  const losing = etLinkPlan().remove;
+  host.innerHTML =
+    (_etLink.rows.length
+      ? _etLink.rows.map(etLinkRowHTML).join('')
+      : `<p class="text-muted text-sm" style="margin:0">Not linked to any version.</p>`) +
+    (losing.length ? `<div class="form-error" style="margin-top:10px">${ICONS.alert} On save this verification is
+        unlinked from ${losing.map(l => `<b>${esc(l.projectName)} ${esc(l.versionName)}</b>`).join(', ')} -
+        everything recorded there (executions, signatures, evidence) is deleted.</div>` : '');
+  if (focusKey) host.querySelector(`[data-key="${focusKey}"] .link-edit-${focusField}`)?.focus();
+}
+
+// A verification lives in one project, so pointing a row at a different one takes
+// the whole verification with it - the rows still in the old project are dropped
+// (and the notice then spells out what that unlinks).
+function etLinkProjectChanged(key, projectId) {
+  const row = _etLink?.rows.find(r => r.key === key);
+  if (!row) return;
+  row.projectId = projectId;
+  row.versionId = '';
+  if (projectId) _etLink.rows = _etLink.rows.filter(r => r.key === key || r.projectId === projectId);
+  renderEtLinks(key, 'version');
+}
+
+function etLinkVersionChanged(key, versionId) {
+  const row = _etLink?.rows.find(r => r.key === key);
+  if (!row) return;
+  row.versionId = versionId;
+  renderEtLinks(key, 'version');
+}
+
+function etLinkAddRow() {
+  if (!_etLink) return;
+  // One project only, so a new row starts out in the project the others are in.
+  const projectId = _etLink.rows.find(r => r.projectId)?.projectId || '';
+  _etLink.rows.push({ key: ++_etLink.seq, projectId, versionId: '' });
+  renderEtLinks(_etLink.seq, projectId ? 'version' : 'project');
+}
+
+function etLinkRemoveRow(key) {
+  if (!_etLink) return;
+  _etLink.rows = _etLink.rows.filter(r => r.key !== key);
+  renderEtLinks();
+}
+
+/** Diff the rows against the links the verification opened with. */
+function etLinkPlan() {
+  if (!_etLink) return { add: [], remove: [] };
+  const wanted = [];
+  for (const r of _etLink.rows) {
+    if (!r.projectId || !r.versionId) continue;                       // half-filled row
+    if (!wanted.some(w => w.versionId === r.versionId)) wanted.push(r);
+  }
+  return {
+    add:    wanted.filter(w => !_etLink.original.some(o => o.versionId === w.versionId)),
+    remove: _etLink.original.filter(o => !wanted.some(w => w.versionId === o.versionId)),
+  };
+}
+
+// Resolve each link being dropped to its versionTest row - needed for the DELETE
+// (which is addressed by versionTest id) and for how much signed history the
+// confirm has to warn about. A link that has vanished meanwhile is skipped.
+async function etResolveRemovals(testId, remove) {
+  const out = [];
+  for (const link of remove) {
+    const vt = (await API.tests.forVersion(link.versionId)).find(v => v.testDefId === testId);
+    if (vt) out.push({ ...link, vtId: vt.id, executions: vt.executionCount || 0 });
+  }
+  return out;
+}
+
+/** Consent for the destructive half of the plan. Additive changes need none. */
+function confirmLinkChanges(plan, removals) {
+  if (!removals.length) return Promise.resolve(true);
+  const list = removals.map(r => `${r.projectName} ${r.versionName}`).join(', ');
+  const these = removals.length === 1 ? 'that link' : 'those links';
+  const runs = removals.reduce((n, r) => n + r.executions, 0);
+  // Worth its own line only when the verification is actually leaving a project -
+  // i.e. nothing is being linked back into it.
+  const keeping = new Set(plan.add.map(a => a.projectId));
+  const leaving = [...new Set(removals.map(r => r.projectId))]
+    .filter(id => !keeping.has(id))
+    .map(id => _etLink.projects.find(p => p.id === id)?.name)
+    .filter(Boolean);
+  return confirmDialog(
+    removals.length === 1 ? 'Unlink from this version?' : `Unlink from ${removals.length} versions?`,
+    `Saving unlinks this verification from ${list}. ` + (runs
+      ? `That deletes the ${runs} signed execution${runs === 1 ? '' : 's'} recorded there, along with their ` +
+        'signatures, evidence files, drafts and approvals. This cannot be undone.'
+      : `Nothing has been signed there yet, so no results are lost - but any run in progress and any approval ` +
+        `raised for ${these} goes too. This cannot be undone.`),
+    {
+      note: leaving.length && plan.add.length
+        ? 'A verification belongs to one project, so linking it elsewhere removes every link it has to ' +
+          `${leaving.join(' and ')}.`
+        : undefined,
+      confirmLabel: 'Unlink and save',
+    });
+}
+
+// Apply the plan. Removals go first: while the verification still has links in
+// its old project, the server refuses a link into a different one.
+async function applyLinkPlan(testId, plan, removals) {
+  const notes = [];
+  for (const r of removals) await API.tests.removeFromVersion(r.versionId, r.vtId);
+  if (removals.length) notes.push(`unlinked from ${removals.length} version${removals.length === 1 ? '' : 's'}`);
+  let linked = 0, already = 0;
+  for (const a of plan.add) {
+    // The link endpoint doesn't dedupe, so a link added elsewhere in the meantime
+    // would otherwise become a duplicate row.
+    if ((await API.tests.forVersion(a.versionId)).some(v => v.testDefId === testId)) { already++; continue; }
+    await API.tests.addToVersion(a.versionId, { testDefId: testId });
+    linked++;
+  }
+  if (linked)  notes.push(`linked to ${linked} version${linked === 1 ? '' : 's'}`);
+  if (already) notes.push(`${already} already linked`);
+  return notes.length ? ` · ${notes.join(', ')}` : '';
 }
 
 function toggleNewTestType() {
@@ -2086,9 +2294,7 @@ async function createTest() {
 async function openEditTestModal(testId) {
   const test = await API.tests.get(testId);
   const isTracked = test.type === 'SETUP_TRACKED';
-  // The project this verification already belongs to, if any - it can only be
-  // linked to versions of that one project.
-  const ownerProject = (test.links || [])[0] || null;
+  _etLink = null;   // discard any state left from the last verification edited
   openModal(`Edit: ${test.title}`, `
     <div class="type-banner">
       <span>${isTracked
@@ -2146,20 +2352,13 @@ async function openEditTestModal(testId) {
       <div id="et-setup-editor"></div>` : ''}
 
     <div class="divider"></div>
-    <h4 class="h-card" style="margin-bottom:6px">Link to version <span class="label-hint">optional</span></h4>
-    <p class="text-muted text-sm" style="margin-bottom:10px">${ownerProject
-      ? `Add this verification to another version of <b>${esc(ownerProject.projectName)}</b> - it stays in the versions it's already linked to. A verification belongs to one project: to use it in a different project, <b>Duplicate</b> it and link the copy there.`
-      : `Add this verification to a version. Once linked, it belongs to that version's project and can only be linked to versions of that project.`}</p>
-    <div class="form-grid">
-      <div class="field-group">
-        <label for="et-link-project">Project</label>
-        <select id="et-link-project" onchange="ntLinkProjectChanged('et')"><option value="">Don't link to a version</option></select>
-      </div>
-      <div class="field-group">
-        <label for="et-link-version">Version</label>
-        <select id="et-link-version" disabled><option value="">—</option></select>
-      </div>
-    </div>
+    <h4 class="h-card" style="margin-bottom:6px">Linked versions <span class="label-hint">optional</span></h4>
+    <p class="text-muted text-sm" style="margin-bottom:10px">A verification belongs to one project and can be linked
+      to any number of its open versions. Each row below is one link: change its <b>version</b> to move the link,
+      change its <b>project</b> to move the whole verification (which drops its links to the old project), or remove
+      the row to unlink. Anything that would delete recorded results is confirmed before it is saved.</p>
+    <div id="et-link-rows"><p class="text-muted text-sm" style="margin:0">Loading…</p></div>
+    <button type="button" class="btn-ghost" onclick="etLinkAddRow()">${ICONS.plus} Add version</button>
 
     <div class="modal-footer">
       <button class="btn-secondary" onclick="closeModal()">Cancel</button>
@@ -2168,7 +2367,7 @@ async function openEditTestModal(testId) {
       renumberSteps('et-steps-list');
       growAllSteps('et-steps-list');
       if (isTracked) { initSetupModel('et-setup-editor', test.setupColumns, test.setups); renderSetupEditor('et-setup-editor'); }
-      loadNtLinkTargets('et', { restrictProjectId: ownerProject?.projectId });
+      loadEtLinkEditor(test.links || []);
     } });
 }
 
@@ -2193,32 +2392,30 @@ async function saveTest(id, isTracked = false) {
     payload.setupMeta = c.meta;
     payload.setups = c.setups;
   }
-  // Optional: link this verification into a chosen version on save.
-  const linkVersionId = document.getElementById('et-link-version')?.value || '';
+  // Version links: diff the rows editor against what the verification opened
+  // with, and get consent for anything destructive BEFORE the save - the confirm
+  // dialog reuses the modal body, so nothing may be read from the form after it.
+  const plan = etLinkPlan();
+  let removals = [];
+  if (plan.remove.length) {
+    try { removals = await etResolveRemovals(id, plan.remove); }
+    catch (err) { toast(`Couldn't check the current version links: ${err.message}`, 'error'); return; }
+    if (!await confirmLinkChanges(plan, removals)) return;
+  }
 
   try {
     const saved = await API.tests.update(id, payload);
 
-    // Add to the chosen version unless it's already there (the link endpoint
-    // doesn't dedupe, so a second link would create a duplicate row).
     let linkNote = '';
-    if (linkVersionId) {
-      try {
-        const linked = await API.tests.forVersion(linkVersionId);
-        if (linked.some(vt => vt.testDefId === id)) {
-          linkNote = ' · already linked to that version';
-        } else {
-          await API.tests.addToVersion(linkVersionId, { testDefId: id });
-          linkNote = ' · linked to the version';
-        }
-      } catch (err) {
-        // The edit was saved; only the version link failed. Report it without
-        // discarding the successful save.
-        closeModal();
-        toast(`Verification saved, but linking to the version failed: ${err.message}`, 'error');
-        afterTestMutation();
-        return;
-      }
+    try {
+      linkNote = await applyLinkPlan(id, plan, removals);
+    } catch (err) {
+      // The edit was saved; only the link changes fell over - and some of them
+      // may already have gone through, so say so rather than implying nothing did.
+      closeModal();
+      toast(`Verification saved, but changing its version links failed: ${err.message}`, 'error');
+      afterTestMutation();
+      return;
     }
 
     closeModal();
