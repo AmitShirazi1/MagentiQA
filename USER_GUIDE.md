@@ -473,6 +473,14 @@ confirm before it does - unlinking deletes everything recorded against that link
 (its executions, signatures and evidence), and that can't be undone. Adding a link
 never destroys anything and isn't confirmed.
 
+**Cancelling that confirmation cancels the link changes only.** Everything else you
+edited - title, steps, setups, the lot - is still saved, and the versions stay
+exactly as they were; the toast says *"version links left unchanged"* so you know
+which half went through. Backing out of an unlink therefore never costs you your
+typed work. Note that a switch is one move, so declining it keeps both halves: the
+verification stays where it was rather than ending up linked to the old *and* the
+new version.
+
 The pickers only offer versions that are still **open** (Draft or In Verification).
 A version that has been Verified, Released or made Obsolete is a closed record, so
 nothing can be added to it - see [Frozen versions](#frozen-versions). An existing

@@ -2394,21 +2394,32 @@ async function saveTest(id, isTracked = false) {
   }
   // Version links: diff the rows editor against what the verification opened
   // with, and get consent for anything destructive BEFORE the save - the confirm
-  // dialog reuses the modal body, so nothing may be read from the form after it.
-  const plan = etLinkPlan();
+  // dialog reuses the modal body, so nothing may be read from the form after it
+  // (which is also why the whole payload above is already collected).
+  let plan = etLinkPlan();
   let removals = [];
+  let linkNote = '';
   if (plan.remove.length) {
+    // Only GETs, so the form is still on screen: a failure here can bail out
+    // without losing anything, and the user can just hit Save again.
     try { removals = await etResolveRemovals(id, plan.remove); }
     catch (err) { toast(`Couldn't check the current version links: ${err.message}`, 'error'); return; }
-    if (!await confirmLinkChanges(plan, removals)) return;
+    if (!await confirmLinkChanges(plan, removals)) {
+      // Declining cancels the LINK changes only - the edits to the verification
+      // itself are still saved, so a "no" to unlinking never costs the user their
+      // typed work. The additions go with them: a switch is one move, and applying
+      // half of it would leave the verification linked to both versions.
+      plan = { add: [], remove: [] };
+      removals = [];
+      linkNote = ' · version links left unchanged';
+    }
   }
 
   try {
     const saved = await API.tests.update(id, payload);
 
-    let linkNote = '';
     try {
-      linkNote = await applyLinkPlan(id, plan, removals);
+      linkNote = await applyLinkPlan(id, plan, removals) || linkNote;
     } catch (err) {
       // The edit was saved; only the link changes fell over - and some of them
       // may already have gone through, so say so rather than implying nothing did.
