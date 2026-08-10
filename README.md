@@ -16,8 +16,12 @@ folders for uploaded files, and the browser never calls out to a CDN.
 *Recording a verification step by step, then applying an electronic signature - the
 version's coverage updates the moment the execution is signed.*
 
-▶ **[Watch the full 5-minute demo](https://github.com/AmitShirazi1/MagentiQA/blob/main/magentiqa_demo.mp4)** - 1080p,
-no narration; the map below tells you where to jump.
+The full five-minute walkthrough - no narration, so the map below is where to jump:
+
+<video src="https://github.com/user-attachments/assets/3a83fcd6-22cd-47c8-abe7-8521025cb64f" controls></video>
+
+▶ No player above? **[Watch it on GitHub instead](https://github.com/AmitShirazi1/MagentiQA/blob/main/magentiqa_demo.mp4)**
+(the original 1080p file, 49 MB).
 
 | Time | What you're looking at |
 |------|------------------------|
@@ -262,7 +266,7 @@ storage/
                         <projectId>/<versionId>/
   imports/              Transient upload staging (cleaned after parsing)
 backups/                Backup archives (magentiqa-backup_<timestamp>.zip)
-docs/img/               README media: the demo preview GIF + its poster frame
+docs/img/               README media (the demo preview GIF)
 magentiqa_demo.mp4      The 5-minute walkthrough linked from Demo above
 Dockerfile              Container image (Node 20 + Chromium; builds better-sqlite3)
 docker-compose.yml      Deployment: port publish + data/storage/backups/.env bind-mounts
