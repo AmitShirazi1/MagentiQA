@@ -9,6 +9,27 @@ Everything runs locally with **zero external services** - fonts included are
 self-hosted, the only storage is a single SQLite file on disk plus regular
 folders for uploaded files, and the browser never calls out to a CDN.
 
+## Demo
+
+![Recording step results and signing off an execution in MagentiQA](docs/img/demo-preview.gif)
+
+*Recording a verification step by step, then applying an electronic signature - the
+version's coverage updates the moment the execution is signed.*
+
+▶ **[Watch the full 5-minute demo](https://github.com/AmitShirazi1/MagentiQA/blob/main/magentiqa_demo.mp4)** - 1080p,
+no narration; the map below tells you where to jump.
+
+| Time | What you're looking at |
+|------|------------------------|
+| ~0:00 | **Dashboard** - release-readiness gauge, "continue where you left off", and every verification with its live status |
+| ~0:40 | **Projects → versions** - a version card with its unit counts and one-click PDF / Google Drive actions |
+| ~1:00 | **The report** - the generated PDF: summary statistics, every test's steps, and "Verified By" signature blocks |
+| ~1:40 | **Executing a verification** - per-step Pass / Fail / Blocked, evidence upload, then *Review & Sign*; the version's tiles update the moment it is signed |
+| ~2:00 | **Verification library** - 170 definitions with search and per-column filters, plus a new definition linked straight to a version |
+| ~3:05 | **Compare** - two verifications, or two whole versions, side by side with word-level diffs you can edit in place |
+| ~3:50 | **Import** - pulling verifications in from Google Drive, `.docx` or `.md` |
+| ~4:00 | **Governance** - approvals, the immutable audit trail, the PDF archive, users & roles, one-click backups |
+
 ## Quick Start
 
 ```bash
@@ -241,6 +262,8 @@ storage/
                         <projectId>/<versionId>/
   imports/              Transient upload staging (cleaned after parsing)
 backups/                Backup archives (magentiqa-backup_<timestamp>.zip)
+docs/img/               README media: the demo preview GIF + its poster frame
+magentiqa_demo.mp4      The 5-minute walkthrough linked from Demo above
 Dockerfile              Container image (Node 20 + Chromium; builds better-sqlite3)
 docker-compose.yml      Deployment: port publish + data/storage/backups/.env bind-mounts
 .dockerignore           Excludes node_modules, runtime data and secrets from the image

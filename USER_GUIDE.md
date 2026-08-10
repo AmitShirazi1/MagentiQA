@@ -5,6 +5,9 @@ ISO 13485 / FDA design-control workflows. This guide walks you through the app
 from your first login to producing an audit-ready, electronically-signed report -
 no prior knowledge assumed.
 
+Prefer to watch first? The [5-minute demo](README.md#demo) runs through the whole
+flow end to end, and each section below covers the same ground in detail.
+
 If you are setting the server up rather than using it, start with the
 [README](README.md); this guide is about *using* the running application.
 
