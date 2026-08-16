@@ -717,7 +717,11 @@ PUBLIC_URL=http://magentiqa.local           # optional - this host as reached fr
                                             #   address like http://192.168.1.20);
                                             #   makes invite links absolute instead
                                             #   of "localhost". Unset for
-                                            #   single-machine use
+                                            #   single-machine use. The Admin page
+                                            #   also offers the address the admin is
+                                            #   browsing as an alternative form of
+                                            #   the same invite link, for invitees
+                                            #   that can't resolve the name
 SESSION_SECRET=your_long_random_string     # cookie signing (warned at boot if unset)
 SIGNATURE_SECRET=another_long_random_string # e-signature HMAC key - don't change
                                             # after signatures exist, or verification
@@ -769,6 +773,9 @@ The `.env` file is loaded automatically at startup (`lib/env.js`).
 
 Three roles. New accounts are created by an admin via an **invite link** (there is
 no self-registration); the invitee opens the link once and sets their own password.
+Only a *live* invite (unused and unexpired) reserves a username - once an invite
+lapses, the same username can be invited again. A dead link (used, revoked or
+expired) drops the visitor on the sign-in screen with the reason.
 
 | Role | Granted to | Can additionally… |
 |------|-----------|-------------------|

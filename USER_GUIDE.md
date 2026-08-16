@@ -83,7 +83,9 @@ and no port number. (On the PC that hosts the app you can also use
   this password in a real deployment, via the account menu → **Change password**).
 - To add yourself, ask an admin to **invite** you. You'll receive a one-time link;
   open it, set a password (at least 8 characters), and you're signed straight in.
-  See [Users & roles](#17-admin-users--roles).
+  If the link says the invitation is invalid or has expired, you land on the normal
+  sign-in screen - ask your admin for a fresh one. See
+  [Users & roles](#17-admin-users--roles).
 - Forgot your password? An admin can reset it for you.
 
 Your login persists across server restarts, and the browser **Back/Forward**
@@ -1148,15 +1150,26 @@ other roles). It shows:
 - **Users** - everyone in the system, their role, status (Active/Inactive), and when
   they joined. An **ADMIN** can **Edit Role**, **Reset password**, and
   **Deactivate** / **Reactivate** an account.
-- **Pending invites** (appears when any are outstanding) - copy an invite link again,
-  or revoke it.
+- **Pending invites** (appears when any are outstanding) - **Copy link** or
+  **Show link** for an invite that hasn't been used yet, or revoke it. Expired
+  invites disappear from the list on their own.
 - **Data Export** and **CI/CD** integration info.
 - **Backup & Restore** (ADMIN only) - see [next section](#18-backups--restore).
 
 **Inviting a user (ADMIN).** Click **Invite user**, enter their name, username, and
-role, and create the invite. You'll get a single-use link (valid 7 days) - copy it
-and send it to the person however you like. When they open it and set a password,
-their account is created and they're signed in.
+role, and create the invite. You'll get a single-use link (valid 7 days) - send it to
+the person however you like. When they open it and set a password, their account is
+created and they're signed in.
+
+The link is always shown in full, so you can select it and copy it by hand if the
+**Copy link** button is refused by the browser. When you're browsing MagentiQA under
+a different address than the one the link uses (for example by IP, while the link
+uses `magentiqa.local`), the dialog offers that address as an **alternative link** -
+send it instead if the invitee's PC can't resolve `.local` names. Both forms open the
+same invite. You can reopen either one later from **Pending invites** → **Show link**.
+
+If nothing was done with an invite and it expires, simply invite the same username
+again - the stale invite doesn't block it.
 
 **Deactivating a user (ADMIN).** Deactivation blocks sign-in immediately but keeps
 the person's signatures and audit history intact (important for traceability) - so

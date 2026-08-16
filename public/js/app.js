@@ -104,10 +104,15 @@ async function showInvite(token) {
     inviteForm.dataset.token = token;
     inviteForm.classList.remove('hidden');
   } catch (err) {
-    inviteForm.classList.remove('hidden');
-    inviteForm.querySelectorAll('input, button').forEach(el => { el.disabled = true; });
-    errEl.textContent = err.message;
-    errEl.classList.remove('hidden');
+    // Dead link (revoked, already used, or expired): a disabled sign-up form is a
+    // dead end - explain it on the normal sign-in screen, which is where someone
+    // who already has an account needs to be anyway.
+    document.getElementById('login-form').classList.remove('hidden');
+    const loginErr = document.getElementById('login-error');
+    loginErr.textContent = `${err.message}. Ask an administrator for a new invite link.`;
+    loginErr.classList.remove('hidden');
+    errEl.classList.add('hidden');
+    history.replaceState({}, '', '/');
   }
 }
 

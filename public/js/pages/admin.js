@@ -83,7 +83,7 @@ async function renderAdmin(params = {}) {
             <table>
               <thead><tr>
                 <th>Name</th><th>Username</th><th>Role</th><th>Expires</th>
-                <th style="width:200px">Actions</th>
+                <th style="width:270px">Actions</th>
               </tr></thead>
               <tbody>
                 ${invites.map(i => `
@@ -94,7 +94,8 @@ async function renderAdmin(params = {}) {
                     <td class="t-meta">${relTimeTitled(i.expiresAt)}</td>
                     <td>
                       <div class="btn-row" style="gap:4px">
-                        <button class="btn-ghost btn-sm" onclick="copyInviteLink('${escJs(i.url)}')">${ICONS.copy || ''} Copy link</button>
+                        <button class="btn-ghost btn-sm" onclick="copyInviteLink('${escJs(i.url)}','${escJs(i.username)}')">${ICONS.copy || ''} Copy link</button>
+                        <button class="btn-ghost btn-sm" onclick="openInviteLinkModal('${escJs(i.url)}','${escJs(i.username)}')">${ICONS.link || ''} Show link</button>
                         <button class="btn-ghost btn-sm danger" onclick="revokeInvite('${i.id}')">Revoke</button>
                       </div>
                     </td>
@@ -225,19 +226,32 @@ async function submitInvite() {
   if (!username) return toast('Username is required', 'error');
   try {
     const { url } = await API.inviteUser({ name, username, role });
-    const fullUrl = inviteFullUrl(url);
-    openModal('Invite created', `
-      <p class="text-sm text-secondary mb-16">Share this single-use link with <b>${esc(username)}</b>.
-        It expires in 7 days.</p>
-      <div class="field-group">
-        <label for="inv-link">Invite link</label>
-        <input type="text" id="inv-link" value="${esc(fullUrl)}" readonly onclick="this.select()">
-      </div>
-      <div class="modal-footer">
-        <button class="btn-secondary" onclick="closeModal();renderAdmin()">Done</button>
-        <button class="btn-primary" onclick="copyInviteLink('${escJs(url)}')">${ICONS.copy || ''} Copy link</button>
-      </div>`);
+    openInviteLinkModal(url, username, { created: true });
   } catch (err) { toast(err.message, 'error'); }
+}
+
+// The invite link, always shown as selectable text: copying can be refused by
+// the browser, and a link the admin can't read is a dead end for the invitee.
+function openInviteLinkModal(url, username, { created = false } = {}) {
+  const fullUrl = inviteFullUrl(url);
+  const altUrl = inviteAltUrl(fullUrl);
+  openModal(created ? 'Invite created' : 'Invite link', `
+    <p class="text-sm text-secondary mb-16">Share this single-use link with <b>${esc(username || 'the invitee')}</b>.
+      Opening it once lets them set a password; it expires 7 days after it was created.</p>
+    <div class="field-group">
+      <label for="inv-link">Invite link</label>
+      <input type="text" id="inv-link" value="${esc(fullUrl)}" readonly onclick="this.select()">
+    </div>
+    ${altUrl ? `
+    <div class="field-group">
+      <label for="inv-link-alt">Alternative - use this if <span class="mono">${esc(inviteLinkHost(fullUrl))}</span> doesn't resolve on their machine</label>
+      <input type="text" id="inv-link-alt" value="${esc(altUrl)}" readonly onclick="this.select()">
+      <button class="btn-ghost btn-sm mt-8" onclick="copyInviteField('inv-link-alt')">${ICONS.copy || ''} Copy alternative link</button>
+    </div>` : ''}
+    <div class="modal-footer">
+      <button class="btn-secondary" onclick="closeModal();renderAdmin()">Done</button>
+      <button class="btn-primary" onclick="copyInviteField('inv-link')">${ICONS.copy || ''} Copy link</button>
+    </div>`);
 }
 
 // The server sends an absolute URL when PUBLIC_URL is configured; otherwise it
@@ -246,11 +260,38 @@ function inviteFullUrl(url) {
   return /^https?:\/\//i.test(url) ? url : location.origin + url;
 }
 
-function copyInviteLink(url) {
-  const fullUrl = inviteFullUrl(url);
-  navigator.clipboard.writeText(fullUrl)
-    .then(() => toast('Invite link copied', 'success'))
-    .catch(() => toast(fullUrl, 'info'));
+function inviteLinkHost(url) {
+  try { return new URL(url).host; } catch { return url; }
+}
+
+// PUBLIC_URL is usually the mDNS name (magentiqa.local), which machines without
+// mDNS can't resolve - the invitee then gets "site can't be reached" instead of
+// the sign-up screen. When the admin reached this server under some other
+// address, offer that as a second form of the same link.
+function inviteAltUrl(fullUrl) {
+  try {
+    const link = new URL(fullUrl);
+    const here = new URL(location.href);
+    if (link.origin === here.origin) return '';
+    // The admin's own loopback address is no use to anybody else.
+    if (['localhost', '127.0.0.1', '::1'].includes(here.hostname.replace(/^\[|\]$/g, ''))) return '';
+    return here.origin + link.pathname + link.search;
+  } catch { return ''; }
+}
+
+// Copy a link straight from its field, so a refused copy leaves the text
+// selected and ready for Ctrl+C rather than silently doing nothing.
+async function copyInviteField(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.select();
+  if (await copyText(el.value)) toast('Invite link copied', 'success');
+  else toast('Copy blocked by the browser - press Ctrl+C to copy the selected link', 'info', 6000);
+}
+
+async function copyInviteLink(url, username) {
+  if (await copyText(inviteFullUrl(url))) toast('Invite link copied', 'success');
+  else openInviteLinkModal(url, username);   // show it instead of failing silently
 }
 
 async function revokeInvite(id) {

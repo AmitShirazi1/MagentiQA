@@ -513,8 +513,13 @@ router.post('/users/invite', requireAuth, requireRole('ADMIN'), (req, res) => {
   if (!username) return res.status(400).json({ error: 'Username is required' });
   if (!ROLES.includes(role)) return res.status(400).json({ error: 'Invalid role' });
   if (db.users.findOne({ username })) return res.status(409).json({ error: 'A user with that username already exists' });
-  const pending = db.invites.findOne({ username });
-  if (pending && !pending.usedAt) return res.status(409).json({ error: 'An invite for that username is already pending' });
+  // Only a *live* invite blocks a re-invite. Used ones are history, and expired
+  // ones are already filtered out of the Pending invites list - treating either
+  // as pending would deadlock the username with nothing in the UI to revoke.
+  const now = new Date().toISOString();
+  const pending = db.invites.findAll({ username })
+    .find(i => !i.usedAt && (!i.expiresAt || i.expiresAt >= now));
+  if (pending) return res.status(409).json({ error: 'An invite for that username is already pending' });
 
   const token = crypto.randomBytes(24).toString('hex');
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();

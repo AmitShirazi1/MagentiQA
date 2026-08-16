@@ -41,6 +41,33 @@ function toast(msg, type = 'info', duration = 3500) {
   }, duration);
 }
 
+// ── Clipboard ─────────────────────────────────────────────────────────────────
+// navigator.clipboard only exists in a secure context, and this app is normally
+// served over plain HTTP on the LAN (http://magentiqa.local) - where it is
+// undefined and calling it throws. Fall back to a selected off-screen textarea,
+// and report failure so callers can show the text for manual copying instead of
+// pretending it was copied. Must be called from a user gesture (a click).
+async function copyText(text) {
+  const value = String(text ?? '');
+  if (navigator.clipboard?.writeText) {
+    try { await navigator.clipboard.writeText(value); return true; } catch { /* fall through */ }
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = value;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:-9999px;opacity:0';
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, value.length);
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 // ── Modal ─────────────────────────────────────────────────────────────────────
 //   opts.onOpen  called once the body is in the DOM
 //   opts.wide    roomier box for grid-shaped content (the setups editor)
