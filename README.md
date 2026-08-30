@@ -175,7 +175,8 @@ lib/
   cascade.js            Cascade deletes/resets - whole version-test or a single
                         setup unit (evidence files unlinked only after commit)
   storage.js            Storage-relative path handling for evidence (+ legacy-path migration)
-  cleanup.js            Startup + daily sweeps: orphan evidence files + dangling version-test links
+  cleanup.js            Startup + daily sweeps: orphan evidence files, dangling
+                        version-test links, duplicate setup ids, orphan drafts
   pdf.js                Verification report generator (Puppeteer → PDF, HTML
                         fallback) - cover with the embedded Magentiq Eye logo,
                         summary stats, results overview, the version's default
@@ -327,7 +328,9 @@ paths are stored relative to `storage/`, so a restored or relocated install
 staged under `storage/imports/` only while being parsed, then deleted. A
 housekeeping sweep runs at startup and daily: evidence files that no database
 record references (interrupted uploads, externally deleted records) are removed
-after a one-hour grace period.
+after a one-hour grace period, and in-progress drafts that belong to no
+executable unit (a setup renamed or removed since) are dropped - they could never
+be signed, and their step marks would otherwise keep reading as live work.
 
 ### Backup ("bullet-proofing" the data)
 
@@ -376,7 +379,7 @@ All routes are under `/api` and require a session cookie (log in first), except
 | Versions | `GET/POST /projects/:pid/versions` · `GET/PUT /projects/:pid/versions/:vid` (PUT writes only name/status/defaultSetup) · `DELETE /projects/:pid/versions/:vid` (ADMIN, cascade) |
 | Tests | `GET/POST /tests` (GET filters: `search`, `path`, `tag`, `type`, plus `projectId`/`versionId` to keep only definitions linked to that project/version - `versionId` wins if both are sent; every definition comes back with a `links` array of the `{projectId, projectName, versionId, versionName, versionStatus}` pairs it is linked to, grouped by project, newest version first) · `GET/PUT /tests/:id` (PUT writes only the definition's own fields - `testId`/`type`/averages are server-managed; editing the **steps/expected results** auto-resets that verification to `NOT_STARTED` in every open version, and editing one **setup's** details resets only that setup - see *Auto-reset on edit* below) · `DELETE /tests/:id` (ADMIN/APPROVER/QA_ENGINEER) · `POST /tests/:id/convert` (STANDARD ↔ SETUP_TRACKED) |
 | Version-tests | `GET/POST /tests/version/:vid` (POST is refused with **409** when the target version is *frozen*, or when the verification is already linked to a *different* project - one project per verification; a successful link re-evaluates the version's auto sign-off) · `PUT /tests/version/:vid/:vtId` (writes only `configurations`/`assignedTo` - `status` is derived from signed executions and can never be set directly) · `DELETE /tests/version/:vid/:vtId` (ADMIN/APPROVER/QA_ENGINEER - unlink, drops this link's history) · `POST /tests/version/:vid/:vtId/reset` (ADMIN/APPROVER/QA_ENGINEER - wipe executions, back to NOT_STARTED) |
-| Executions | `GET/POST /executions` (result must be `PASSED/FAILED/BLOCKED/IN_PROGRESS/NOT_APPLICABLE`; all writes are one transaction) · `GET /executions/:id` · `GET /executions/drafts?versionTestId` · `PUT /executions/draft` (upsert the shared in-progress draft) · `POST /executions/:id/sign` (ADMIN/APPROVER; `REVIEWED`/`APPROVED` counter-signatures only) · `GET /executions/:id/verify` |
+| Executions | `GET/POST /executions` (result must be `PASSED/FAILED/BLOCKED/IN_PROGRESS/NOT_APPLICABLE`; on a **setup-tracked** verification the run must name the `setupId` it covered - a run belonging to no unit is refused with **400**; all writes are one transaction) · `GET /executions/:id` · `GET /executions/drafts?versionTestId` · `PUT /executions/draft` (upsert the shared in-progress draft) · `POST /executions/:id/sign` (ADMIN/APPROVER; `REVIEWED`/`APPROVED` counter-signatures only) · `GET /executions/:id/verify` |
 | Evidence | `GET/POST /executions/:id/evidence` (validated before anything is written) · `GET .../:evId/download` · `DELETE .../:evId` |
 | Import | `POST /import/preview` · `POST /import/folder` · `POST /import/save` · `POST /import/save-batch` (both saves refuse a *frozen* target version with **409**, and re-evaluate its auto sign-off on success) |
 | Export | **(A)** `GET /export/report/:vid` - download the PDF report (results + approvals; audited only on success) · `GET /export/tests` (verification library JSON) |
@@ -532,12 +535,17 @@ Authorization: Bearer <MAGENTIQA_CI_API_KEY>     (or header: x-api-key: <key>)
 {
   "versionTestId": "...",
   "result": "PASSED" | "FAILED" | "BLOCKED",
+  "setupId": "TEST-HW-001",
   "swVersion": "v2.4.1",
   "buildNumber": "204",
   "ciJobUrl": "https://jenkins/...",
   "logs": "optional log output (first 2000 chars stored)"
 }
 ```
+
+`setupId` names the setup the run covered. It is **required** for a setup-tracked
+verification (each setup is a unit of its own, so a run attributed to none of them
+would count nowhere) and omitted for a standard one.
 
 ## Importing Verifications
 

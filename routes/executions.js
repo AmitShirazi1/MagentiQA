@@ -150,11 +150,18 @@ router.post('/', requireAuth, (req, res) => {
   const vt = db.versionTests.findById(versionTestId);
   if (!vt) return res.status(404).json({ error: 'VersionTest not found' });
 
-  // A setup-tracked verification with no setups has no executable units - a run
-  // would roll up to NOT_STARTED and never appear anywhere. Refuse clearly.
+  // Every run of a setup-tracked verification belongs to exactly one of its
+  // setups: that is the unit the version view counts, the rollup reads and the
+  // report prints. A run with no setups to choose from, or one attributed to no
+  // setup, would belong to no unit and never appear anywhere - refuse both.
   const testDef = db.tests.findById(vt.testDefId);
-  if (testDef && (testDef.type || 'STANDARD') === 'SETUP_TRACKED' && db.setups.count({ testId: vt.testDefId }) === 0) {
-    return res.status(400).json({ error: 'This setup-tracked verification has no setups yet - add setups before executing' });
+  if (testDef && (testDef.type || 'STANDARD') === 'SETUP_TRACKED') {
+    if (db.setups.count({ testId: vt.testDefId }) === 0) {
+      return res.status(400).json({ error: 'This setup-tracked verification has no setups yet - add setups before executing' });
+    }
+    if (!setupId) {
+      return res.status(400).json({ error: 'setupId is required - a run of a setup-tracked verification is recorded against one of its setups' });
+    }
   }
 
   // Accumulated on-screen time this run took (banked across leave/continue, this
@@ -406,9 +413,16 @@ router.post('/ci', (req, res) => {
   const vt = db.versionTests.findById(versionTestId);
   if (!vt) return res.status(404).json({ error: 'VersionTest not found' });
 
+  // Same unit rule as the interactive path above: a setup-tracked verification
+  // needs setups, and the run must name the one it covered.
   const ciTestDef = db.tests.findById(vt.testDefId);
-  if (ciTestDef && (ciTestDef.type || 'STANDARD') === 'SETUP_TRACKED' && db.setups.count({ testId: vt.testDefId }) === 0) {
-    return res.status(400).json({ error: 'This setup-tracked verification has no setups yet - add setups before executing' });
+  if (ciTestDef && (ciTestDef.type || 'STANDARD') === 'SETUP_TRACKED') {
+    if (db.setups.count({ testId: vt.testDefId }) === 0) {
+      return res.status(400).json({ error: 'This setup-tracked verification has no setups yet - add setups before executing' });
+    }
+    if (!setupId) {
+      return res.status(400).json({ error: 'setupId is required - a run of a setup-tracked verification is recorded against one of its setups' });
+    }
   }
 
   const ciUser = getCiUser();

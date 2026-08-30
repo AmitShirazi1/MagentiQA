@@ -2143,8 +2143,6 @@ kbd {
   border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
   padding: 1px 5px; flex-shrink: 0;
 }
-.setup-ov-none { flex-direction: row; align-items: center; }
-.setup-ov-none .setup-ov-id { font-family: var(--font-sans); font-style: italic; }
 
 .exec-history-item { padding: 10px 0; border-bottom: 1px solid var(--border-subtle); }
 .exec-history-item:last-child { border-bottom: none; }

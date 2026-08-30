@@ -285,9 +285,10 @@ A setup-tracked verification's own badge **summarises its setups**: **Blocked** 
 any setup has a blocked step, otherwise **In Progress** if any setup is under way
 or only some are done, otherwise the rolled-up verdict (**Passed** when every
 setup passed or was signed N/A, **N/A** when every setup was signed N/A,
-**Partial** when they finished with mixed pass/fail results, **Not Started**
-until a setup is touched). So a verification never reads "Not Started" once any
-of its setups is in progress or blocked.
+**Failed** when none passed, **Partial** when they finished with mixed pass/fail
+results, **Not Started** until a setup is touched). So a verification never reads
+"Not Started" once any of its setups is in progress or blocked - and once the
+last setup is signed it leaves **In Progress** for its verdict.
 
 A setup-tracked verification **with no setups defined yet** shows a clear warning
 row with an **Add setups** button instead of an Execute button - there is nothing
@@ -914,8 +915,8 @@ verification you want to run.
    the selected setup's descriptive details - not its status or tester, which
    are the outcome of running it.) Each setup is recorded **independently** -
    your marks for one setup don't carry over to another - and is signed on its
-   own. The last entry, **Not setup-specific**, records a run without
-   attributing it to any setup (it won't move the setup coverage).
+   own. Every run belongs to one setup, so each one always moves the
+   verification's coverage.
 3. **Mark steps as passed** (above the steps) marks every step that has no
    result yet as *Pass* in one click - steps you already recorded are left
    untouched, so record the failures first and then sweep the rest.
@@ -930,6 +931,13 @@ verification you want to run.
    verification it also records the setup's outcome - its **Status** column
    becomes this run's verdict and its **Tester Name** column becomes your name -
    which is what reappears in an exported tracker.
+5. **Signing moves you on.** A setup-tracked verification isn't finished until
+   every setup has been run, so signing one takes you straight to the **next
+   setup still to perform** with the screen already loaded for it. Only when the
+   last one is signed - and always, for a standard verification - do you land
+   back on the version view, where the verification now carries its rolled-up
+   verdict instead of *In Progress*. To re-run a setup that already has a
+   verdict, pick it from the **Setups in this version** panel.
 
 Your marks, notes, deviations and elapsed time **autosave continuously** as an
 in-progress draft - a small **Autosaved** indicator in the header confirms each

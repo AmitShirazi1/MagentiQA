@@ -2460,11 +2460,14 @@ async function deleteTest(id) {
 // flow.
 //
 // Setup-tracked verifications execute PER SETUP: step results / notes / evidence /
-// summary / deviations are scoped per setup in _exec.bySetup[key] (key = setupId
-// or '__none__'); switching the setup picker swaps the working set, and each setup
-// finalises into its own execution (keyed by setupId). In-progress marks are
-// autosaved as drafts (server-side, separate executionDrafts collection) so they
-// survive navigation - they're loaded on open and deleted once the run is signed.
+// summary / deviations are scoped per setup in _exec.bySetup[key] (key = setupId,
+// or '__none__' for a standard verification's single setup-less run); switching
+// the setup picker swaps the working set, and each setup finalises into its own
+// execution (keyed by setupId). Signing one setup moves on to the next setup that
+// still needs a run, and only leaves for the version view once none is left.
+// In-progress marks are autosaved as drafts (server-side, separate
+// executionDrafts collection) so they survive navigation - they're loaded on open
+// and deleted once the run is signed.
 //
 // Data contract is unchanged: step results map Pass/Fail/Blocked/Not Tested →
 // PASS/FAIL/BLOCKED/NOT_TESTED; per-step evidence uploads after create carry a
@@ -2485,8 +2488,8 @@ function _testerInitials() {
 }
 function _stepIdByIdx(i)  { return _exec.steps[i]?.id; }
 
-// Per-setup working state. key = setupId, or '__none__' for standard tests / the
-// "not setup-specific" option.
+// Per-setup working state. key = setupId, or '__none__' for a standard
+// verification, whose single run belongs to no setup.
 function _setupKey(id) { return id || '__none__'; }
 function curState()    { return _exec.bySetup[_setupKey(_exec.currentSetupId)]; }
 function _stepStates() { return Object.values(curState().stepState); }
@@ -2595,7 +2598,10 @@ async function renderTestExecute(params = {}) {
     // Build per-setup working state, seeded from any saved draft.
     const draftByKey = {};
     for (const d of (drafts || [])) draftByKey[_setupKey(d.setupId)] = d;
-    const keys = setups.length ? [...setups.map(s => s.setupId), '__none__'] : ['__none__'];
+    // Every setup of a setup-tracked verification is a run of its own; a standard
+    // verification has the one setup-less run. There is nothing in between - a run
+    // recorded against no setup would belong to no unit and never show anywhere.
+    const keys = setups.length ? setups.map(s => s.setupId) : ['__none__'];
     for (const key of keys) {
       const d = draftByKey[key];
       const stepState = {};
@@ -2835,8 +2841,6 @@ function renderBriefingGrid() {
         const value = raw ? esc(raw) : '<span class="text-muted">-</span>';
         return briefingItem(c, value, { wide: raw.length > 42 });
       }).join('');
-    } else {
-      html = '<p class="text-muted text-sm">No specific setup - this run won’t be attributed to a setup.</p>';
     }
   }
   // For non-setup-tracked verifications the strip stays empty: their
@@ -2847,7 +2851,7 @@ function renderBriefingGrid() {
 
 // Switch the setup being executed: persist what we're leaving, then load the
 // chosen setup's own results / notes / evidence into the cards. `newId` is the
-// setupId to switch to (null / '' selects the "not setup-specific" run).
+// setupId to switch to (null only for a standard verification's single run).
 async function onSetupChange(newId) {
   await saveDraftNow();          // banks the open segment to the setup we're leaving
   _exec.currentSetupId = newId || null;
@@ -3216,10 +3220,6 @@ function renderSetupOverview() {
             ${tester ? `<div class="setup-ov-tester"><span class="setup-ov-tlabel">Tester</span>${esc(tester)}</div>` : ''}
           </div>`;
       }).join('')}
-      <div class="setup-ov-item setup-ov-none${_exec.currentSetupId === null ? ' current' : ''}"
-           onclick="selectSetup('')" title="Record a run not attributed to any setup">
-        <span class="setup-ov-id text-muted">- Not setup-specific -</span>
-      </div>
     </div>`;
 
   if (prevScroll) {
@@ -3491,6 +3491,25 @@ function badgeLabel(status) {
 }
 
 // ── Submit (finalise the current setup's run) ─────────────────────────────────
+
+// The setup this verification should move on to after `justSigned` was signed:
+// the next one (in sidebar order, wrapping around) with no signed run yet in this
+// version. Setups that already have a result are skipped - re-executing one is
+// always a deliberate choice from the sidebar. Returns null when every setup is
+// covered, and for standard verifications, which have no setups at all.
+function nextSetupToPerform(justSigned) {
+  const setups = _exec.setups;
+  if (!setups.length) return null;
+  const performed = new Set(Object.keys(_exec.execBySetup));
+  performed.add(justSigned);
+  const from = Math.max(0, setups.findIndex(s => s.setupId === justSigned));
+  for (let i = 1; i <= setups.length; i++) {
+    const s = setups[(from + i) % setups.length];
+    if (!performed.has(s.setupId)) return s.setupId;
+  }
+  return null;
+}
+
 async function submitExecution() {
   const result      = document.getElementById('review-result')?.value || deriveOverallResult();
   const swVersion   = _exec.swVersion || '';   // derived from the version; not entered by hand
@@ -3533,12 +3552,23 @@ async function submitExecution() {
     // The run is now signed and its draft deleted server-side. Tear down the run
     // state before navigating so navigate()'s leave hook doesn't re-save (and thus
     // resurrect) a draft for this completed run.
-    const { projectId, versionId } = _exec.ids;
+    const { projectId, versionId, versionTestId } = _exec.ids;
+    const next = nextSetupToPerform(setupId);
     _exec = null;
 
     closeModal();
-    toast(`Execution recorded as ${badgeLabel(result)}`, 'success');
-    navigate('version-detail', { projectId, versionId });
+    // A setup-tracked verification is only finished when every one of its setups
+    // has a signed run, so signing one setup continues straight to the next one
+    // still to perform (re-entering the screen there, which reloads the sidebar
+    // and history from the server). The version view is where signing the LAST
+    // setup - and every standard verification - lands.
+    if (next) {
+      toast(`Execution recorded as ${badgeLabel(result)} - continuing with ${next}`, 'success');
+      navigate('test-execute', { versionTestId, versionId, projectId, setupId: next });
+    } else {
+      toast(`Execution recorded as ${badgeLabel(result)}`, 'success');
+      navigate('version-detail', { projectId, versionId });
+    }
   } catch (err) {
     if (_exec?.submittedExecId) {
       // The signed record exists; only evidence is missing. Offer a retry that
